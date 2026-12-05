@@ -1,0 +1,724 @@
+// 혼자 하는 게임 화면: 슬롯, 플링코, 마인스, 키노, 하이로우, 블랙잭
+
+import * as THREE from 'three';
+import { blackjackValue, hiloRank, type Card } from '../../../shared/cards.ts';
+import {
+  HILO_EDGE, KENO_NUMBERS, KENO_PAY, MINES_CELLS, PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, SLOT_LINES, SLOT_SYMBOLS,
+  hiloChance, minesMultiplier, type BlackjackView, type HiloState, type MinesState, type PlinkoRisk,
+} from '../../../shared/games.ts';
+import { sfx } from '../ui/sound.ts';
+import { AmountPicker, ClientGame, TableCards, cardHtml, cardsHtml, fmt, h, type GameCtx } from './kit.ts';
+
+// ───────── 슬롯 ─────────
+
+const REEL_H = 64; // 한 칸 높이(px)
+
+export class SlotsGame extends ClientGame {
+  readonly id = 'slots' as const;
+  readonly title = '슬롯머신';
+  readonly sub = '5라인 · 최대 500배';
+  view = { dist: 0.9, lift: 0.5 };
+  private amt = new AmountPicker('slots', () => this.render(), 50, 5);
+  private reels: HTMLElement[] = [];
+  private lines!: HTMLElement;
+  private btn!: HTMLButtonElement;
+  private info!: HTMLElement;
+  private spinning = false;
+  private auto = false;
+  private autoBtn!: HTMLButtonElement;
+  private grid: number[][] = [[0, 1, 2], [3, 4, 5], [1, 2, 0]];
+
+  protected build() {
+    const machine = h('div', 'slot-machine');
+    const win = h('div', 'slot-window');
+    for (let r = 0; r < 3; r++) {
+      const reel = h('div', 'reel');
+      reel.appendChild(h('div', 'strip'));
+      win.appendChild(reel);
+      this.reels.push(reel);
+    }
+    this.lines = h('div', 'slot-lines');
+    win.appendChild(this.lines);
+    machine.append(h('div', 'slot-top', '★ ROYAL 777 ★'), win);
+    this.info = h('div', 'status', '레버를 당겨 보세요');
+    this.btn = h('button', 'primary big-btn', '🎰 SPIN');
+    this.btn.onclick = () => this.spin();
+    this.autoBtn = h('button', 'ghost', '자동');
+    this.autoBtn.onclick = () => {
+      this.auto = !this.auto;
+      this.autoBtn.classList.toggle('on', this.auto);
+      if (this.auto && !this.spinning) this.spin();
+    };
+    const pay = h('div', 'paytable', SLOT_SYMBOLS.map((s, i) => `<span>${s}${s}${s} <b>${[7, 12, 25, 50, 100, 500][i]}×</b></span>`).join('') + '<span>🍒🍒 <b>3×</b></span>');
+    const actions = h('div', 'actions');
+    actions.append(this.autoBtn, this.btn);
+    this.body.append(machine, this.info, h('div', 'label', '총 베팅 (5줄에 나눠 걸림)'), this.amt.el, pay, actions);
+    this.paintStatic();
+    addEventListener('keydown', (e) => {
+      if (this.open && e.code === 'Space' && !e.repeat && (e.target as HTMLElement).tagName !== 'INPUT') {
+        e.preventDefault();
+        this.spin();
+      }
+    });
+  }
+
+  private paintStatic() {
+    this.reels.forEach((reel, r) => {
+      const strip = reel.firstElementChild as HTMLElement;
+      strip.style.transition = 'none';
+      strip.style.transform = 'translateY(0)';
+      strip.innerHTML = this.grid[r].map((s) => `<div class="sym">${SLOT_SYMBOLS[s]}</div>`).join('');
+    });
+  }
+
+  private spin() {
+    if (this.spinning) return;
+    if (this.ctx.chips() < this.amt.value) {
+      this.auto = false;
+      this.autoBtn.classList.remove('on');
+      return this.ctx.toast('칩이 부족해요', 'bad');
+    }
+    this.send('spin', { amount: this.amt.value });
+    this.spinning = true;
+    this.render();
+  }
+
+  handle(s: unknown, e: unknown) {
+    const st = s as { grid: number[][] } | undefined;
+    const ev = e as { kind: string; wins: { line: number; mult: number }[]; won: number; bet: number } | undefined;
+    if (!st) return;
+    if (ev?.kind !== 'spin') {
+      this.grid = st.grid;
+      this.paintStatic();
+      return;
+    }
+    this.grid = st.grid;
+    this.lines.innerHTML = '';
+    sfx.spin(1.9);
+    this.reels.forEach((reel, r) => {
+      const strip = reel.firstElementChild as HTMLElement;
+      const filler = Array.from({ length: 14 + r * 5 }, () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)]);
+      const syms = [...st.grid[r].map((s) => SLOT_SYMBOLS[s]), ...filler];
+      strip.style.transition = 'none';
+      strip.innerHTML = syms.map((s) => `<div class="sym">${s}</div>`).join('');
+      // 아래(필러 끝)에서 시작해 위(결과)로 감기듯 멈춘다
+      strip.style.transform = `translateY(${-(syms.length - 3) * REEL_H}px)`;
+      void strip.offsetHeight;
+      strip.style.transition = `transform ${1 + r * 0.4}s cubic-bezier(.12,.8,.25,1.04)`;
+      strip.style.transform = 'translateY(0)';
+      setTimeout(() => sfx.tick(), (1 + r * 0.4) * 1000);
+    });
+    setTimeout(() => {
+      this.spinning = false;
+      for (const w of ev.wins) {
+        const ln = h('div', `ln ln${w.line}`);
+        this.lines.appendChild(ln);
+        for (const [rr, row] of SLOT_LINES[w.line]) this.reels[rr].querySelectorAll('.sym')[row]?.classList.add('hit');
+      }
+      if (ev.won > 0) {
+        this.info.innerHTML = `🎉 <b>+${fmt(ev.won)}</b>칩 (${ev.wins.length}줄)`;
+        sfx.win(ev.won / ev.bet);
+        if (ev.won >= ev.bet * 10) this.ctx.toast(`🎰 대박! +${fmt(ev.won)}칩`, 'big');
+      } else this.info.textContent = '꽝… 한 번 더?';
+      this.render();
+      if (this.auto && this.open) setTimeout(() => this.auto && this.open && this.spin(), 700);
+    }, 2000);
+  }
+
+  protected render() {
+    if (!this.btn) return;
+    this.btn.disabled = this.spinning;
+    this.btn.textContent = this.spinning ? '돌아가는 중…' : `🎰 SPIN · ${fmt(this.amt.value)}`;
+  }
+
+  setOpen(open: boolean) {
+    super.setOpen(open);
+    if (!open) {
+      this.auto = false;
+      this.autoBtn?.classList.remove('on');
+    }
+  }
+}
+
+// ───────── 플링코 ─────────
+
+interface Ball { path: number[]; t: number; slot: number; mult: number; won: number; bet: number; mesh?: THREE.Mesh }
+
+export class PlinkoGame extends ClientGame {
+  readonly id = 'plinko' as const;
+  readonly title = '플링코';
+  readonly sub = '최대 170배';
+  view = { dist: 0.95, lift: 0.55 };
+  private amt = new AmountPicker('plinko', () => this.render(), 10);
+  private risk: PlinkoRisk = (localStorage.getItem('plinko-risk') as PlinkoRisk) || 'mid';
+  private canvas!: HTMLCanvasElement;
+  private balls: Ball[] = [];
+  private last: number[] = [];
+  private hist!: HTMLElement;
+  private tabs!: HTMLElement;
+  private btn!: HTMLButtonElement;
+  private flash = new Map<number, number>();
+  private ballGeo = new THREE.SphereGeometry(0.022, 16, 12);
+  private ballMat = new THREE.MeshStandardMaterial({ color: '#ff5fa2', emissive: '#ff2f7a', emissiveIntensity: 1.2, roughness: 0.2 });
+
+  protected build() {
+    this.tabs = h('nav', 'tabs');
+    for (const [r, label] of [['low', '낮음'], ['mid', '보통'], ['high', '높음']] as const) {
+      const b = h('button', '', label);
+      b.dataset.r = r;
+      b.onclick = () => {
+        this.risk = r;
+        localStorage.setItem('plinko-risk', r);
+        this.render();
+      };
+      this.tabs.appendChild(b);
+    }
+    this.canvas = h('canvas', 'plinko-canvas');
+    this.canvas.width = 720;
+    this.canvas.height = 600;
+    this.hist = h('div', 'history');
+    this.btn = h('button', 'primary big-btn', '공 떨어뜨리기');
+    this.btn.onclick = () => this.drop();
+    const actions = h('div', 'actions');
+    actions.append(this.btn);
+    this.body.append(h('div', 'label', '위험도'), this.tabs, this.canvas, this.hist, this.amt.el, actions);
+    addEventListener('keydown', (e) => {
+      if (this.open && e.code === 'Space' && (e.target as HTMLElement).tagName !== 'INPUT') {
+        e.preventDefault();
+        this.drop();
+      }
+    });
+  }
+
+  private drop() {
+    if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+    this.send('drop', { amount: this.amt.value, risk: this.risk });
+    sfx.pop();
+  }
+
+  handle(s: unknown, e: unknown) {
+    const st = s as { last: number[] } | undefined;
+    if (st) this.last = st.last;
+    const ev = e as { kind: string; path: number[]; slot: number; mult: number; won: number; bet: number } | undefined;
+    if (ev?.kind === 'drop') {
+      const ball: Ball = { path: ev.path, t: 0, slot: ev.slot, mult: ev.mult, won: ev.won, bet: ev.bet };
+      // 3D 판에도 공을 떨어뜨린다
+      ball.mesh = new THREE.Mesh(this.ballGeo, this.ballMat);
+      ball.mesh.castShadow = true;
+      this.ctx.table.add(ball.mesh);
+      this.balls.push(ball);
+    }
+    this.renderHist();
+  }
+
+  /** t(줄 단위 시간) → 공 위치 (x는 핀 간격 단위, y는 줄 단위) */
+  private pos(b: Ball, t: number): [number, number] {
+    const row = Math.min(Math.floor(t), PLINKO_ROWS);
+    let x = 0;
+    for (let i = 0; i < row; i++) x += b.path[i] ? 0.5 : -0.5;
+    if (row >= PLINKO_ROWS) return [x, PLINKO_ROWS + Math.min(0.6, t - PLINKO_ROWS)];
+    const f = t - row;
+    const dir = b.path[row] ? 0.5 : -0.5;
+    // 핀에 부딪혀 살짝 튀었다가 옆으로 떨어진다
+    return [x + dir * f, row + f * f - Math.sin(f * Math.PI) * 0.25];
+  }
+
+  update(dt: number) {
+    for (const b of this.balls) {
+      const before = Math.floor(b.t);
+      b.t += dt * 5.2;
+      if (Math.floor(b.t) !== before && b.t < PLINKO_ROWS) sfx.tick();
+      const [x, y] = this.pos(b, b.t);
+      b.mesh?.position.set(x * PLINKO_3D.gap, PLINKO_3D.top - y * PLINKO_3D.rowGap + 0.035, PLINKO_3D.z);
+    }
+    const done = this.balls.filter((b) => b.t >= PLINKO_ROWS + 0.6);
+    for (const b of done) {
+      b.mesh?.removeFromParent();
+      this.flash.set(b.slot, 1);
+      if (b.won > b.bet) sfx.win(b.mult);
+      else sfx.chip();
+      if (b.mult >= 10) this.ctx.toast(`🔻 ${b.mult}배! +${fmt(b.won)}칩`, 'big');
+    }
+    this.balls = this.balls.filter((b) => !done.includes(b));
+    for (const [k, v] of this.flash) this.flash.set(k, Math.max(0, v - dt * 1.5));
+    if (this.open) this.draw();
+  }
+
+  private draw() {
+    const g = this.canvas.getContext('2d')!;
+    const W = this.canvas.width, H = this.canvas.height;
+    g.clearRect(0, 0, W, H);
+    const gap = W / (PLINKO_ROWS + 3);
+    const rowH = (H - 90) / (PLINKO_ROWS + 0.5);
+    const cx = W / 2;
+    const y0 = 30;
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    for (let r = 0; r < PLINKO_ROWS; r++) {
+      for (let c = 0; c < r + 3; c++) {
+        g.beginPath();
+        g.arc(cx + (c - (r + 2) / 2) * gap, y0 + r * rowH, 5, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // 배수 칸
+    const pays = PLINKO_PAY[this.risk];
+    pays.forEach((m, k) => {
+      const x = cx + (k - PLINKO_ROWS / 2) * gap;
+      const y = y0 + PLINKO_ROWS * rowH - 6;
+      const hot = Math.min(1, Math.log10(m + 1) / 2.2);
+      const f = this.flash.get(k) ?? 0;
+      g.fillStyle = `hsl(${50 - hot * 50}, 90%, ${42 + f * 25}%)`;
+      g.beginPath();
+      g.roundRect(x - gap / 2 + 3, y + f * 6, gap - 6, 40, 8);
+      g.fill();
+      g.fillStyle = '#1a0d00';
+      g.font = `bold ${m >= 100 ? 17 : 20}px system-ui`;
+      g.textAlign = 'center';
+      g.fillText(`${m}×`, x, y + 27 + f * 6);
+    });
+    for (const b of this.balls) {
+      const [x, y] = this.pos(b, b.t);
+      const px = cx + x * gap, py = y0 + y * rowH - 14;
+      const grad = g.createRadialGradient(px - 4, py - 4, 2, px, py, 13);
+      grad.addColorStop(0, '#fff');
+      grad.addColorStop(1, '#ff2f7a');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(px, py, 12, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  private renderHist() {
+    this.hist.innerHTML = this.last.map((m) => `<span class="h ${m >= 10 ? 'triple' : m >= 1 ? 'big' : ''}">${m}×</span>`).join('');
+  }
+
+  protected render() {
+    if (!this.tabs) return;
+    for (const b of this.tabs.children) (b as HTMLElement).classList.toggle('on', (b as HTMLElement).dataset.r === this.risk);
+    this.btn.textContent = `공 떨어뜨리기 · ${fmt(this.amt.value)}`;
+    this.renderHist();
+  }
+}
+
+// ───────── 마인스 ─────────
+
+export class MinesGame extends ClientGame {
+  readonly id = 'mines' as const;
+  readonly title = '마인스';
+  readonly sub = '💎 찾고 💣 피하기';
+  private amt = new AmountPicker('mines', () => this.render(), 50);
+  private mines = Number(localStorage.getItem('mines-count')) || 3;
+  private s: MinesState | null = null;
+  private grid!: HTMLElement;
+  private info!: HTMLElement;
+  private btn!: HTMLButtonElement;
+  private pick!: HTMLElement;
+  private setup!: HTMLElement;
+
+  protected build() {
+    this.info = h('div', 'status');
+    this.grid = h('div', 'mines-grid');
+    for (let i = 0; i < MINES_CELLS; i++) {
+      const c = h('button', 'mcell');
+      c.onclick = () => {
+        if (!this.s?.active) return;
+        this.send('reveal', { cell: i });
+        sfx.pop();
+      };
+      this.grid.appendChild(c);
+    }
+    this.pick = h('div', 'amounts');
+    for (const n of [1, 3, 5, 10, 15, 24]) {
+      const b = h('button', '', `💣${n}`);
+      b.dataset.n = String(n);
+      b.onclick = () => {
+        this.mines = n;
+        localStorage.setItem('mines-count', String(n));
+        this.render();
+      };
+      this.pick.appendChild(b);
+    }
+    this.btn = h('button', 'primary big-btn');
+    this.btn.onclick = () => {
+      if (this.s?.active) this.send('cashout');
+      else {
+        if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+        this.send('start', { amount: this.amt.value, mines: this.mines });
+      }
+    };
+    this.setup = h('div', 'setup');
+    this.setup.append(h('div', 'label', '지뢰 개수'), this.pick, h('div', 'label', '베팅'), this.amt.el);
+    const actions = h('div', 'actions');
+    actions.append(this.btn);
+    this.body.append(this.info, this.grid, this.setup, actions);
+  }
+
+  handle(s: unknown, e: unknown) {
+    this.s = s as MinesState;
+    const ev = e as { kind: string; won?: number } | undefined;
+    if (ev?.kind === 'gem') sfx.coin();
+    if (ev?.kind === 'boom') {
+      sfx.boom();
+      this.grid.classList.add('shake');
+      setTimeout(() => this.grid.classList.remove('shake'), 500);
+    }
+    if (ev?.kind === 'cashout') {
+      sfx.win(this.s.multiplier);
+      if (this.s.multiplier >= 5) this.ctx.toast(`💎 ${this.s.multiplier}배 성공! +${fmt(ev.won!)}칩`, 'big');
+    }
+    this.render();
+  }
+
+  protected render() {
+    if (!this.grid) return;
+    const s = this.s;
+    const cells = this.grid.children;
+    for (let i = 0; i < MINES_CELLS; i++) {
+      const c = cells[i] as HTMLButtonElement;
+      const open = s?.revealed.includes(i);
+      const bomb = s?.bombs?.includes(i);
+      c.className = 'mcell' + (open ? (bomb ? ' boom' : ' gem') : s?.bombs ? (bomb ? ' bomb-dim' : ' gem-dim') : '');
+      c.textContent = open || s?.bombs ? (bomb ? '💣' : '💎') : '';
+      c.disabled = !s?.active || !!open;
+    }
+    for (const b of this.pick.children) (b as HTMLElement).classList.toggle('on', Number((b as HTMLElement).dataset.n) === this.mines);
+    this.setup.classList.toggle('dim', !!s?.active);
+    for (const b of this.setup.querySelectorAll('button')) (b as HTMLButtonElement).disabled = !!s?.active;
+    if (s?.active) {
+      const next = minesMultiplier(s.mines, s.revealed.length + 1);
+      this.info.innerHTML = `지금 <b>${s.multiplier}×</b> = ${fmt(s.bet * s.multiplier)}칩 · 다음 칸 ${next}×`;
+      this.btn.textContent = s.revealed.length ? `💰 캐시아웃 ${fmt(s.bet * s.multiplier)}` : '칸을 골라 열어요';
+      this.btn.disabled = s.revealed.length === 0;
+    } else {
+      this.info.innerHTML = s?.result === 'win' ? `🎉 ${s.multiplier}× 성공! +${fmt(s.bet * s.multiplier)}칩`
+        : s?.result === 'lose' ? '💥 펑! 다음엔 조금 일찍…' : `💣 ${this.mines}개 · 첫 칸 ${minesMultiplier(this.mines, 1)}×`;
+      this.btn.textContent = `시작 · ${fmt(this.amt.value)}`;
+      this.btn.disabled = false;
+    }
+  }
+}
+
+// ───────── 키노 ─────────
+
+export class KenoGame extends ClientGame {
+  readonly id = 'keno' as const;
+  readonly title = '키노';
+  readonly sub = '1~40 중 최대 10개';
+  private amt = new AmountPicker('keno', () => this.render(), 50);
+  private picks = new Set<number>(JSON.parse(localStorage.getItem('keno-picks') ?? '[]'));
+  private shown = new Set<number>();
+  private drawn: number[] = [];
+  private hits: number[] = [];
+  private drawing = false;
+  private grid!: HTMLElement;
+  private table!: HTMLElement;
+  private info!: HTMLElement;
+  private btn!: HTMLButtonElement;
+
+  protected build() {
+    this.info = h('div', 'status');
+    this.grid = h('div', 'keno-grid');
+    for (let n = 1; n <= KENO_NUMBERS; n++) {
+      const b = h('button', 'kn', String(n));
+      b.onclick = () => {
+        if (this.drawing) return;
+        if (this.picks.has(n)) this.picks.delete(n);
+        else if (this.picks.size < 10) this.picks.add(n);
+        this.shown.clear();
+        sfx.tick();
+        this.save();
+        this.render();
+      };
+      this.grid.appendChild(b);
+    }
+    this.table = h('div', 'paytable keno-pay');
+    const rnd = h('button', 'ghost', '🎲 자동 선택');
+    rnd.onclick = () => {
+      if (this.drawing) return;
+      const k = this.picks.size || 5;
+      this.picks = new Set([...Array(KENO_NUMBERS).keys()].map((i) => i + 1).sort(() => Math.random() - 0.5).slice(0, k));
+      this.shown.clear();
+      this.save();
+      this.render();
+    };
+    const clr = h('button', 'ghost', '지우기');
+    clr.onclick = () => {
+      if (this.drawing) return;
+      this.picks.clear();
+      this.shown.clear();
+      this.save();
+      this.render();
+    };
+    this.btn = h('button', 'primary big-btn');
+    this.btn.onclick = () => {
+      if (!this.picks.size) return this.ctx.toast('숫자를 골라 주세요', 'bad');
+      if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+      this.send('play', { amount: this.amt.value, picks: [...this.picks] });
+    };
+    const tools = h('div', 'row');
+    tools.append(rnd, clr);
+    const actions = h('div', 'actions');
+    actions.append(this.btn);
+    this.body.append(this.info, this.grid, tools, this.table, this.amt.el, actions);
+  }
+  private save() {
+    localStorage.setItem('keno-picks', JSON.stringify([...this.picks]));
+  }
+
+  handle(s: unknown, e: unknown) {
+    const st = s as { picks: number[]; drawn: number[]; hits: number[]; won: number; mult: number };
+    if ((e as { kind?: string } | undefined)?.kind !== 'draw') return;
+    this.drawn = st.drawn;
+    this.hits = st.hits;
+    this.shown.clear();
+    this.drawing = true;
+    this.render();
+    st.drawn.forEach((n, i) => {
+      setTimeout(() => {
+        this.shown.add(n);
+        if (this.picks.has(n)) sfx.coin();
+        else sfx.tick();
+        this.render();
+      }, 250 + i * 270);
+    });
+    setTimeout(() => {
+      this.drawing = false;
+      if (st.won > 0) {
+        this.info.innerHTML = `🎉 ${st.hits.length}개 적중 · ${st.mult}× · <b>+${fmt(st.won)}</b>칩`;
+        sfx.win(st.mult);
+        if (st.mult >= 20) this.ctx.toast(`🎱 키노 ${st.hits.length}개 적중! +${fmt(st.won)}칩`, 'big');
+      } else this.info.textContent = `${st.hits.length}개 적중 · 아쉬워요`;
+      this.render();
+    }, 250 + 10 * 270);
+  }
+
+  protected render() {
+    if (!this.grid) return;
+    [...this.grid.children].forEach((b, i) => {
+      const n = i + 1;
+      const drawn = this.shown.has(n);
+      (b as HTMLElement).className = 'kn' + (this.picks.has(n) ? ' pick' : '') + (drawn ? (this.picks.has(n) ? ' hit' : ' drawn') : '');
+    });
+    const k = this.picks.size;
+    const pay = KENO_PAY[k];
+    this.table.innerHTML = k
+      ? Object.entries(pay).sort((a, b) => Number(b[0]) - Number(a[0])).map(([hit, m]) => `<span>${hit}개 <b>${m}×</b></span>`).join('')
+      : '<span>숫자를 골라 보세요</span>';
+    if (!this.drawing) {
+      if (!this.drawn.length || !this.shown.size) this.info.textContent = `${k}개 선택됨 (최대 10)`;
+    } else this.info.textContent = `추첨 중… ${this.shown.size}/10`;
+    this.btn.disabled = this.drawing;
+    this.btn.textContent = this.drawing ? '추첨 중…' : `추첨 · ${fmt(this.amt.value)}`;
+  }
+}
+
+// ───────── 하이로우 ─────────
+
+export class HiloGame extends ClientGame {
+  readonly id = 'hilo' as const;
+  readonly title = '하이로우';
+  readonly sub = '높을까 낮을까';
+  private amt = new AmountPicker('hilo', () => this.render(), 50);
+  private s: HiloState | null = null;
+  private cards3d: TableCards;
+  private card!: HTMLElement;
+  private info!: HTMLElement;
+  private hist!: HTMLElement;
+  private hi!: HTMLButtonElement;
+  private lo!: HTMLButtonElement;
+  private main!: HTMLButtonElement;
+  private skip!: HTMLButtonElement;
+  private setup!: HTMLElement;
+
+  constructor(ctx: GameCtx) {
+    super(ctx);
+    this.cards3d = new TableCards(ctx.table, 1.4);
+  }
+
+  protected build() {
+    this.info = h('div', 'status');
+    this.card = h('div', 'hilo-card');
+    this.hist = h('div', 'hilo-hist');
+    this.hi = h('button', 'choice hi');
+    this.lo = h('button', 'choice lo');
+    this.hi.onclick = () => this.send('hi');
+    this.lo.onclick = () => this.send('lo');
+    const choices = h('div', 'row');
+    choices.append(this.lo, this.hi);
+    this.skip = h('button', 'ghost', '넘기기 ⏭');
+    this.skip.onclick = () => this.send('skip');
+    this.main = h('button', 'primary big-btn');
+    this.main.onclick = () => {
+      if (this.s?.active) this.send('cashout');
+      else {
+        if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+        this.send('start', { amount: this.amt.value });
+      }
+    };
+    this.setup = h('div', 'setup');
+    this.setup.append(h('div', 'label', '베팅'), this.amt.el);
+    const actions = h('div', 'actions');
+    actions.append(this.skip, this.main);
+    this.body.append(this.info, this.card, choices, this.hist, this.setup, actions);
+  }
+
+  handle(s: unknown, e: unknown) {
+    this.s = s as HiloState;
+    const ev = e as { kind: string; won?: number } | undefined;
+    if (ev?.kind === 'right') sfx.coin();
+    if (ev?.kind === 'wrong') sfx.lose();
+    if (ev?.kind === 'cashout') {
+      sfx.win(this.s.multiplier);
+      if (this.s.multiplier >= 5) this.ctx.toast(`🃏 ${this.s.multiplier}배! +${fmt(ev.won!)}칩`, 'big');
+    }
+    if (ev) sfx.card();
+    // 테이블 위: 지금 카드 + 지난 카드들
+    const hist = this.s.history.slice(-6);
+    this.cards3d.set({
+      cur: { cards: this.s.card ? [this.s.card] : [], x: 0, z: 0.1, scale: 1.6 },
+      hist: { cards: hist, x: -0.55, z: -0.15, gap: 0.11 },
+    });
+    this.render();
+  }
+
+  update(dt: number) {
+    this.cards3d.update(dt);
+  }
+
+  protected render() {
+    if (!this.card) return;
+    const s = this.s;
+    this.card.innerHTML = s?.card ? cardHtml(s.card, 'xl') : cardHtml(null, 'xl');
+    this.hist.innerHTML = s?.history.length ? cardsHtml(s.history.slice(-10), 'sm') : '';
+    const active = !!s?.active && !!s.card;
+    if (active) {
+      const r = hiloRank(s!.card!);
+      const ph = hiloChance(r, 'hi'), pl = hiloChance(r, 'lo');
+      this.hi.innerHTML = `▲ 높음 (같거나)<small>${Math.round(ph * 100)}% · ${(HILO_EDGE / ph).toFixed(2)}×</small>`;
+      this.lo.innerHTML = `▼ 낮음 (같거나)<small>${Math.round(pl * 100)}% · ${(HILO_EDGE / pl).toFixed(2)}×</small>`;
+      this.info.innerHTML = `지금 <b>${s!.multiplier}×</b> = ${fmt(s!.bet * s!.multiplier)}칩`;
+      this.main.textContent = s!.multiplier > 1 ? `💰 캐시아웃 ${fmt(s!.bet * s!.multiplier)}` : '높음/낮음을 골라요';
+      this.main.disabled = s!.multiplier <= 1;
+    } else {
+      this.hi.innerHTML = '▲ 높음';
+      this.lo.innerHTML = '▼ 낮음';
+      this.info.innerHTML = s?.result === 'win' ? `🎉 ${s.multiplier}× 캐시아웃!` : s?.result === 'lose' ? '틀렸어요… 다시 도전!' : '베팅하고 시작하세요';
+      this.main.textContent = `시작 · ${fmt(this.amt.value)}`;
+      this.main.disabled = false;
+    }
+    this.hi.disabled = this.lo.disabled = this.skip.disabled = !active;
+    this.setup.classList.toggle('dim', active);
+  }
+}
+
+// ───────── 블랙잭 ─────────
+
+const RESULT: Record<string, string> = { win: '승리', lose: '패배', push: '무승부', blackjack: '블랙잭!', bust: '버스트' };
+
+export class BlackjackGame extends ClientGame {
+  readonly id = 'blackjack' as const;
+  readonly title = '블랙잭';
+  readonly sub = '딜러와 1:1 · 블랙잭 3:2';
+  private amt = new AmountPicker('blackjack', () => this.render(), 100);
+  private s: BlackjackView | null = null;
+  private cards3d: TableCards;
+  private dealer!: HTMLElement;
+  private hands!: HTMLElement;
+  private info!: HTMLElement;
+  private btns: Record<string, HTMLButtonElement> = {};
+  private setup!: HTMLElement;
+
+  constructor(ctx: GameCtx) {
+    super(ctx);
+    this.cards3d = new TableCards(ctx.table, 2.0);
+  }
+
+  protected build() {
+    this.info = h('div', 'status');
+    this.dealer = h('div', 'bj-row');
+    this.hands = h('div', 'bj-hands');
+    const play = h('div', 'row bj-actions');
+    for (const [a, label] of [['hit', '히트'], ['stand', '스탠드'], ['double', '더블'], ['split', '스플릿']]) {
+      const b = h('button', a === 'stand' ? 'primary' : '', label);
+      b.onclick = () => this.send(a);
+      this.btns[a] = b;
+      play.appendChild(b);
+    }
+    this.btns.deal = h('button', 'primary big-btn');
+    this.btns.deal.onclick = () => {
+      if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+      this.send('deal', { amount: this.amt.value });
+    };
+    this.setup = h('div', 'setup');
+    this.setup.append(h('div', 'label', '베팅'), this.amt.el);
+    const actions = h('div', 'actions');
+    actions.append(this.btns.deal);
+    this.body.append(this.info, h('div', 'label', '딜러'), this.dealer, h('div', 'label', '내 패'), this.hands, play, this.setup, actions);
+    addEventListener('keydown', (e) => {
+      if (!this.open || (e.target as HTMLElement).tagName === 'INPUT') return;
+      const map: Record<string, string> = { KeyH: 'hit', KeyS: 'stand', KeyD: 'double', KeyP: 'split' };
+      if (this.s?.phase === 'player' && map[e.code]) this.send(map[e.code]);
+      if (e.code === 'Space' && this.s?.phase !== 'player') {
+        e.preventDefault();
+        this.btns.deal.click();
+      }
+    });
+  }
+
+  handle(s: unknown, e: unknown) {
+    this.s = s as BlackjackView;
+    const ev = e as { kind: string } | undefined;
+    if (ev?.kind === 'done') {
+      setTimeout(() => {
+        const s2 = this.s!;
+        const bet = s2.hands.reduce((t, x) => t + x.bet, 0);
+        if (s2.won > bet) {
+          sfx.win(s2.won / bet);
+          if (s2.hands.some((x) => x.result === 'blackjack')) this.ctx.toast(`🂡 블랙잭! +${fmt(s2.won)}칩`, 'big');
+        } else if (s2.won < bet) sfx.lose();
+      }, 700);
+    }
+    const rows: Parameters<TableCards['set']>[0] = { dealer: { cards: this.s.dealer, x: -0.1, z: -0.45 } };
+    const n = this.s.hands.length;
+    this.s.hands.forEach((hand, i) => (rows[`p${i}`] = { cards: hand.cards, x: (i - (n - 1) / 2) * 0.42 - 0.08, z: 0.35 }));
+    this.cards3d.set(rows);
+    this.render();
+  }
+
+  update(dt: number) {
+    this.cards3d.update(dt);
+  }
+
+  protected render() {
+    if (!this.dealer) return;
+    const s = this.s;
+    const playing = s?.phase === 'player';
+    if (s && s.phase !== 'idle') {
+      const known = s.dealer.filter((c): c is Card => !!c);
+      const dv = blackjackValue(known).total;
+      this.dealer.innerHTML = `${cardsHtml(s.dealer)}<span class="score">${playing ? `${dv} + ?` : dv}</span>`;
+      this.hands.innerHTML = s.hands.map((hd, i) => {
+        const v = blackjackValue(hd.cards);
+        const cls = ['bj-hand', playing && i === s.active ? 'active' : '', hd.result ?? ''].join(' ');
+        return `<div class="${cls}">${cardsHtml(hd.cards)}<span class="score">${v.soft && v.total < 21 ? `${v.total - 10}/${v.total}` : v.total}</span>
+          <span class="bet">${fmt(hd.bet)}${hd.doubled ? ' ×2' : ''}</span>${hd.result ? `<span class="res">${RESULT[hd.result]}</span>` : ''}</div>`;
+      }).join('');
+    } else {
+      this.dealer.innerHTML = cardsHtml([null, null]);
+      this.hands.innerHTML = '<div class="bj-hand">베팅하고 딜을 눌러요</div>';
+    }
+    const hand = s?.hands[s.active];
+    this.btns.hit.disabled = this.btns.stand.disabled = !playing;
+    this.btns.double.disabled = !playing || hand?.cards.length !== 2;
+    this.btns.split.disabled = !playing || hand?.cards.length !== 2 || Math.min(hand.cards[0].r, 10) !== Math.min(hand.cards[1].r, 10);
+    this.btns.deal.disabled = playing;
+    this.btns.deal.textContent = s?.phase === 'done' ? `다시 딜 · ${fmt(this.amt.value)}` : `딜 · ${fmt(this.amt.value)}`;
+    this.setup.classList.toggle('dim', playing);
+    if (s?.phase === 'done') {
+      const bet = s.hands.reduce((t, x) => t + x.bet, 0);
+      const net = s.won - bet;
+      this.info.innerHTML = net > 0 ? `🎉 <b>+${fmt(net)}</b>칩` : net < 0 ? `아쉬워요 ${fmt(net)}칩` : '본전!';
+    } else this.info.textContent = playing ? 'H 히트 · S 스탠드 · D 더블 · P 스플릿' : '딜러를 이겨 보세요';
+  }
+}

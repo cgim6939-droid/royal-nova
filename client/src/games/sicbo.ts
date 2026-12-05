@@ -372,13 +372,13 @@ function faceTexture(n: number): THREE.Texture {
 }
 
 let dieMaterials: THREE.Material[] | null = null;
-function makeDie(): THREE.Mesh {
+export function makeDie(): THREE.Mesh {
   dieMaterials ??= BOX_FACE_VALUES.map((n) => new THREE.MeshStandardMaterial({ map: faceTexture(n), roughness: 0.3 }));
   return new THREE.Mesh(new THREE.BoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE), dieMaterials);
 }
 
 /** Blender 주사위를 DIE_SIZE에 맞추고 중심을 원점으로 */
-function fitDie(model: THREE.Object3D): THREE.Object3D {
+export function fitDie(model: THREE.Object3D): THREE.Object3D {
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());

@@ -133,8 +133,9 @@
     <section id="sicbo-panel" class="panel hidden">
       <header>
         <h2>식보 <small>주사위 3개</small></h2>
-        <button id="sicbo-exit" class="small ghost">나가기 (Esc)</button>
+        <span class="hd-btns"><button id="sicbo-help" class="small ghost rules-btn">❓ 규칙</button><button id="sicbo-exit" class="small ghost">나가기</button></span>
       </header>
+      <div id="sicbo-rules" class="rules hidden"></div>
       <div id="sicbo-status" class="status"></div>
       <div id="sicbo-history" class="history"></div>
       <div class="amounts" id="sicbo-amounts"></div>
@@ -149,6 +150,16 @@
         </button>
       </div>
       <p class="fine">누르고 있으면 세기가 오르내려요. 손을 떼는 순간 던져요. 누른 채로 좌우로 끌면 방향을 조준해요.</p>
+    </section>
+
+    <!-- 다른 게임 공통 패널 (게임마다 안쪽 내용만 바뀜) -->
+    <section id="game-panel" class="panel hidden">
+      <header>
+        <h2 id="gp-title"></h2>
+        <span class="hd-btns"><button id="gp-help" class="small ghost rules-btn">❓ 규칙</button><button id="gp-exit" class="small ghost">나가기</button></span>
+      </header>
+      <div id="gp-rules" class="rules hidden"></div>
+      <div id="gp-bodies"></div>
     </section>
 
     <!-- 선물 모달 -->

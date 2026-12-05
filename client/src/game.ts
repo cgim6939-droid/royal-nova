@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { INTERACT_DISTANCE, TABLES, type TableSpot } from '../../shared/world.ts';
+import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot } from '../../shared/world.ts';
 import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
 import type { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
@@ -10,6 +10,11 @@ import { Avatar, lerpAngle } from './scene/avatar.ts';
 import { Input } from './scene/input.ts';
 import { Hud } from './ui/hud.ts';
 import { SicBoGame } from './games/sicbo.ts';
+import { GamePanel, type ClientGame, type GameCtx } from './games/kit.ts';
+import { BlackjackGame, HiloGame, KenoGame, MinesGame, PlinkoGame, SlotsGame } from './games/solo.ts';
+import { BaccaratGame, CrapsGame, CrashGame, HorseGame, RouletteGame } from './games/rounds.ts';
+import { HoldemGame } from './games/holdem.ts';
+import { RULES } from './games/rules.ts';
 import type { Phone } from './ui/phone.ts';
 import { profile } from './ui/profile.ts';
 import { sfx } from './ui/sound.ts';
@@ -66,6 +71,32 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   }, world.models.get('die'));
   sicbo.handle(welcome);
 
+  // 나머지 12개 게임: 공통 패널에 붙인다
+  const panel = new GamePanel();
+  const games = new Map<GameId, ClientGame>();
+  const ctxFor = (id: GameId): GameCtx => ({
+    net,
+    me: () => welcome.you,
+    player: (pid) => players.get(pid)?.info,
+    chips: () => me.info.chips,
+    toast: (t, k) => hud.toast(t, k),
+    setFocus: (p) => atTable?.game === id && rig.setFocus(p),
+    table: world.tables.get(id)!,
+    models: world.models,
+  });
+  const makers: [GameId, (c: GameCtx) => ClientGame][] = [
+    ['slots', (c) => new SlotsGame(c)], ['plinko', (c) => new PlinkoGame(c)], ['mines', (c) => new MinesGame(c)],
+    ['keno', (c) => new KenoGame(c)], ['hilo', (c) => new HiloGame(c)], ['blackjack', (c) => new BlackjackGame(c)],
+    ['roulette', (c) => new RouletteGame(c)], ['baccarat', (c) => new BaccaratGame(c)], ['craps', (c) => new CrapsGame(c)],
+    ['crash', (c) => new CrashGame(c)], ['horse', (c) => new HorseGame(c)], ['holdem', (c) => new HoldemGame(c)],
+  ];
+  for (const [id, make] of makers) {
+    const g = make(ctxFor(id));
+    games.set(id, g);
+    panel.add(g);
+  }
+  for (const [id, st] of Object.entries(welcome.games ?? {})) games.get(id as GameId)?.handle(st, undefined);
+
   // ───────── 테이블 입장/퇴장 ─────────
   let atTable: TableSpot | null = null;
   const enterTable = (spot: TableSpot) => {
@@ -75,10 +106,13 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     input.releaseAll();
     document.body.classList.add('at-table');
     const table = world.tables.get(spot.game)!;
-    // 식보는 던지는 사람 뒤(테이블 로컬 -x)에서 본다: 주사위가 화면 안쪽으로 날아가고, 좌우로 끌면 화면 좌우로 조준된다
-    const side = new THREE.Vector3(-1, 0, 0).applyQuaternion(table.quaternion);
-    rig.setTable({ center: table.position.clone(), side, focus: null });
-    sicbo.setOpen(true);
+    const game = games.get(spot.game);
+    // 식보·크랩스는 던지는 사람 뒤(테이블 로컬 -x)에서 본다: 주사위가 화면 안쪽으로 날아간다. 나머지는 앞(+z)에서.
+    const [sx, sz] = game ? game.view.side ?? [0, 1] : [-1, 0];
+    const side = new THREE.Vector3(sx, 0, sz).applyQuaternion(table.quaternion);
+    rig.setTable({ center: table.position.clone(), side, focus: null, dist: game?.view.dist, lift: game?.view.lift });
+    if (game) panel.show(game);
+    else sicbo.setOpen(true);
     updateSafeArea();
     hud.setPrompt(null);
   };
@@ -88,14 +122,21 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     input.enabled = true;
     document.body.classList.remove('at-table');
     sicbo.setOpen(false);
+    panel.show(null);
     rig.setSafeArea(0, 0);
     rig.setTable(null);
   };
   $('sicbo-exit').onclick = leaveTable;
+  $('sicbo-rules').innerHTML = `<h4>식보 하는 법</h4>${RULES.sicbo}`;
+  $('sicbo-help').onclick = () => {
+    $('sicbo-rules').classList.toggle('hidden');
+    $('sicbo-help').classList.toggle('on');
+  };
+  panel.onExit = leaveTable;
 
   const updateSafeArea = () => {
     if (!atTable) return;
-    const r = $('sicbo-panel').getBoundingClientRect();
+    const r = (atTable.game === 'sicbo' ? $('sicbo-panel') : panel.el).getBoundingClientRect();
     const bottomSheet = r.width > innerWidth * 0.9;
     rig.setSafeArea(bottomSheet ? 0 : innerWidth - r.left, bottomSheet ? innerHeight - r.top : 0);
   };
@@ -194,6 +235,9 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       case 'kicked':
         showDisconnected(msg.message);
         break;
+      case 'game':
+        games.get(msg.game)?.handle(msg.s, msg.e);
+        break;
       default:
         sicbo.handle(msg);
     }
@@ -222,7 +266,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
-  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene };
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); } };
 
   world.renderer.setAnimationLoop((now) => {
     timer.update(now);
@@ -277,6 +321,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     world.update(dt, [...players.values()].map((p) => p.avatar.root.position));
     me.avatar.setOpacity(rig.avatarOpacity);
     sicbo.update(dt);
+    for (const g of games.values()) g.update(dt);
 
     // 먼 테이블 간판은 흐리게
     for (const [, g] of world.tables) {
@@ -306,6 +351,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 function showDisconnected(reason: string) {
   $('hud').classList.add('hidden');
   $('sicbo-panel').classList.add('hidden');
+  $('game-panel').classList.add('hidden');
   $('disconnected-text').textContent = reason;
   $('disconnected').classList.remove('hidden');
 }

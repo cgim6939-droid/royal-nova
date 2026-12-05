@@ -7,6 +7,11 @@ import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
 import { SicBoTable } from './games/sicbo.ts';
+import type { GameModule } from './games/base.ts';
+import { Blackjack, Hilo, Keno, Mines, Plinko, Slots } from './games/solo.ts';
+import { Baccarat, Crash, Craps, HorseRace, Roulette } from './games/rounds.ts';
+import { Holdem } from './games/holdem.ts';
+import type { GameId } from '../../shared/world.ts';
 
 const COLORS = ['#e8604c', '#4c9be8', '#5cc98a', '#e8b84c', '#a66be0', '#e86bb4', '#4cd0d0', '#9aa3ad'];
 const REACTIONS = ['🎉', '😭', '😎', '🤑', '😱', '👏', '🔥', '💀'];
@@ -34,12 +39,17 @@ export interface GameHost {
   spend(playerId: string, amount: number): boolean;
   /** 칩을 준다. 방을 나간 플레이어에게도 저장된다 */
   credit(playerId: string, amount: number): void;
+  /** 한 사람에게만 보낸다 (개인 게임 상태) */
+  sendTo(playerId: string, msg: ServerMsg): void;
+  nameOf(playerId: string): string;
+  onlineIds(): string[];
 }
 
 export class Room implements GameHost {
   /** 지금 접속 중인 사람 + 이 방에서 정산을 기다리는 나간 사람 */
   private members = new Map<string, Member>();
   readonly sicbo: SicBoTable;
+  readonly games = new Map<GameId, GameModule>();
 
   constructor(
     readonly code: string,
@@ -50,6 +60,16 @@ export class Room implements GameHost {
     private store: AccountStore,
   ) {
     this.sicbo = new SicBoTable(this);
+    for (const g of [
+      new Slots(this), new Plinko(this), new Mines(this), new Keno(this), new Hilo(this), new Blackjack(this),
+      new Roulette(this), new Baccarat(this), new Craps(this), new Crash(this), new HorseRace(this), new Holdem(this),
+    ]) this.games.set(g.id, g);
+  }
+
+  private gameStates(playerId: string) {
+    const out: Partial<Record<GameId, unknown>> = {};
+    for (const [id, g] of this.games) out[id] = g.state(playerId);
+    return out;
   }
 
   summary(): RoomSummary {
@@ -119,6 +139,7 @@ export class Room implements GameHost {
       room: this.summary(),
       players: this.online().map((m) => this.info(m)),
       sicbo: this.sicbo.state(),
+      games: this.gameStates(member.id),
     });
     this.broadcast({ t: 'playerJoined', player: this.info(member) }, member.id);
     this.system(`${nickname}님이 들어왔어요`);
@@ -130,6 +151,7 @@ export class Room implements GameHost {
     const m = this.members.get(id);
     if (!m || !m.ws || (ws && m.ws !== ws)) return;
     m.ws = null;
+    for (const g of this.games.values()) g.leave?.(id);
     this.broadcast({ t: 'playerLeft', id });
     this.system(`${m.nickname}님이 나갔어요`);
   }
@@ -183,6 +205,20 @@ export class Room implements GameHost {
         this.system(`${m.nickname}님이 칩을 리필했어요`);
         return;
       }
+      case 'game': {
+        const g = this.games.get(msg.game);
+        if (!g || typeof msg.a !== 'string') return;
+        const d = msg.d && typeof msg.d === 'object' ? (msg.d as Record<string, unknown>) : {};
+        try {
+          const r = g.action(id, msg.a, d);
+          if (r instanceof Promise) r.then(fail, (e) => console.error(e));
+          else fail(r);
+        } catch (e) {
+          console.error('게임 오류', msg.game, e);
+          fail('오류가 났어요');
+        }
+        return;
+      }
       case 'sicbo:bet':
         fail(this.sicbo.bet(id, msg.bet));
         return;
@@ -230,6 +266,19 @@ export class Room implements GameHost {
     if (m.ws) this.broadcast({ t: 'chips', id: m.id, chips });
   }
 
+  sendTo(playerId: string, msg: ServerMsg) {
+    const m = this.members.get(playerId);
+    if (m) this.send(m, msg);
+  }
+
+  nameOf(playerId: string): string {
+    return this.members.get(playerId)?.nickname ?? '누군가';
+  }
+
+  onlineIds(): string[] {
+    return this.online().map((m) => m.id);
+  }
+
   system(text: string) {
     this.broadcast({ t: 'system', text });
   }
@@ -245,11 +294,12 @@ export class Room implements GameHost {
 
   /** 아무도 없고 진행 중인 게임도 없으면 닫아도 된다 */
   canClose(): boolean {
-    return this.size === 0 && !this.sicbo.busy();
+    return this.size === 0 && !this.sicbo.busy() && ![...this.games.values()].some((g) => g.busy());
   }
 
   dispose() {
     this.sicbo.dispose();
+    for (const g of this.games.values()) g.dispose();
   }
 }
 

@@ -58,21 +58,21 @@ export interface Obstacle { x: number; z: number; w: number; d: number; h: numbe
 
 export const TABLES: TableSpot[] = [
   // 뒷줄
-  { game: 'roulette', name: '룰렛', x: -16, z: -10, rotY: 0, w: 3.2, d: 2.2, open: false },
-  { game: 'craps', name: '크랩스', x: -8, z: -10, rotY: 0, w: 3.6, d: 2.0, open: false },
-  { game: 'crash', name: '크래시', x: 0, z: -12, rotY: 0, w: 5, d: 1.2, open: false },
-  { game: 'baccarat', name: '바카라', x: 8, z: -10, rotY: 0, w: 3.2, d: 2.0, open: false },
-  { game: 'holdem', name: '텍사스 홀덤', x: 16, z: -10, rotY: 0, w: 3.4, d: 2.2, open: false },
+  { game: 'roulette', name: '룰렛', x: -16, z: -10, rotY: 0, w: 3.2, d: 2.2, open: true },
+  { game: 'craps', name: '크랩스', x: -8, z: -10, rotY: 0, w: 3.6, d: 2.0, open: true },
+  { game: 'crash', name: '크래시', x: 0, z: -12, rotY: 0, w: 5, d: 1.2, open: true },
+  { game: 'baccarat', name: '바카라', x: 8, z: -10, rotY: 0, w: 3.2, d: 2.0, open: true },
+  { game: 'holdem', name: '텍사스 홀덤', x: 16, z: -10, rotY: 0, w: 3.4, d: 2.2, open: true },
   // 가운뎃줄
-  { game: 'blackjack', name: '블랙잭', x: -16, z: 0, rotY: 0, w: 3.0, d: 2.0, open: false },
-  { game: 'hilo', name: '하이로우', x: -8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: false },
+  { game: 'blackjack', name: '블랙잭', x: -16, z: 0, rotY: 0, w: 3.0, d: 2.0, open: true },
+  { game: 'hilo', name: '하이로우', x: -8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
   { game: 'sicbo', name: '식보', x: 0, z: 0, rotY: 0, w: 2.4, d: 1.6, open: true },
-  { game: 'keno', name: '키노', x: 8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: false },
-  { game: 'mines', name: '마인스', x: 16, z: 0, rotY: 0, w: 2.2, d: 1.4, open: false },
+  { game: 'keno', name: '키노', x: 8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
+  { game: 'mines', name: '마인스', x: 16, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
   // 앞줄 (가운데는 입구)
-  { game: 'slots', name: '슬롯머신', x: -15, z: 10, rotY: 0, w: 6, d: 1.0, open: false },
-  { game: 'plinko', name: '플링코', x: -7, z: 10, rotY: 0, w: 2.0, d: 1.0, open: false },
-  { game: 'horse', name: '경마', x: 13, z: 10, rotY: 0, w: 8, d: 3.0, open: false },
+  { game: 'slots', name: '슬롯머신', x: -15, z: 10, rotY: 0, w: 6, d: 1.0, open: true },
+  { game: 'plinko', name: '플링코', x: -7, z: 10, rotY: 0, w: 2.0, d: 1.0, open: true },
+  { game: 'horse', name: '경마', x: 13, z: 10, rotY: 0, w: 8, d: 3.0, open: true },
 ];
 
 /** 테이블 앞에서 게임 패널을 열 수 있는 거리 */

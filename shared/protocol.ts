@@ -3,6 +3,7 @@
 import type { DiceFrame } from './dice';
 import type { SicBoBet } from './sicbo';
 import type { Appearance, Look, Slot } from './look';
+import type { GameId } from './world';
 
 export const MAX_PLAYERS = 8;
 export const START_CHIPS = 1000;
@@ -85,7 +86,9 @@ export type ClientMsg =
   | { t: 'react'; emoji: string }
   | { t: 'sicbo:bet'; bet: SicBoBet }
   | { t: 'sicbo:clear' }
-  | { t: 'sicbo:throw'; power: number; aim: number };
+  | { t: 'sicbo:throw'; power: number; aim: number }
+  // 나머지 게임: game 이름 + 행동 이름 + 데이터
+  | { t: 'game'; game: GameId; a: string; d?: Record<string, unknown> };
 
 export type ServerMsg =
   | { t: 'auth:ok'; token: string; account: AccountInfo }
@@ -98,7 +101,9 @@ export type ServerMsg =
   | { t: 'income'; amount: number; chips: number; nextIncomeIn: number; offline?: boolean }
   | { t: 'look'; id: string; look: Look }
   | { t: 'phone'; id: string; open: boolean }
-  | { t: 'welcome'; you: string; room: RoomSummary; players: PlayerInfo[]; sicbo: SicBoState }
+  | { t: 'welcome'; you: string; room: RoomSummary; players: PlayerInfo[]; sicbo: SicBoState; games: Partial<Record<GameId, unknown>> }
+  /** s: 새 상태(있으면), e: 연출용 이벤트(있으면) */
+  | { t: 'game'; game: GameId; s?: unknown; e?: unknown }
   | { t: 'room:left' }
   | { t: 'kicked'; message: string }
   | { t: 'error'; message: string }

@@ -28,6 +28,10 @@ export interface TableView {
   side: THREE.Vector3;
   /** 주사위처럼 따라가며 볼 지점. 있으면 그 위에서 내려다본다 */
   focus: THREE.Vector3 | null;
+  /** 테이블에서 떨어지는 거리 배수 (기본 1) */
+  dist?: number;
+  /** 보는 높이를 올린다 (큰 화면·세워진 기계) */
+  lift?: number;
 }
 
 export class CameraRig {
@@ -120,6 +124,8 @@ export class CameraRig {
 
     if (this.table) {
       const { center, side, focus } = this.table;
+      const far = this.table.dist ?? 1;
+      const lift = this.table.lift ?? 0;
       let goalPos: THREE.Vector3, goalLook: THREE.Vector3;
       if (focus) {
         // 주사위 추적: 약 58도로 내려다보며 따라간다
@@ -127,8 +133,8 @@ export class CameraRig {
         goalPos = focus.clone().addScaledVector(side, 0.55 * this.portraitBoost).add(new THREE.Vector3(0, 0.88 * this.portraitBoost, 0));
       } else {
         // 테이블 전체: 약 42도로 내려다봄
-        goalLook = center.clone().add(new THREE.Vector3(0, 0.9, 0)).addScaledVector(side, 0.15);
-        goalPos = center.clone().addScaledVector(side, 1.7 * this.portraitBoost).add(new THREE.Vector3(0, 2.3, 0));
+        goalLook = center.clone().add(new THREE.Vector3(0, 0.9 + lift, 0)).addScaledVector(side, 0.15);
+        goalPos = center.clone().addScaledVector(side, 1.7 * far * this.portraitBoost).add(new THREE.Vector3(0, 0.9 + 1.4 * far + lift * 0.6, 0));
       }
       this.pos.lerp(goalPos, k(focus ? 3 : 4));
       this.look.lerp(goalLook, k(focus ? 4 : 5));

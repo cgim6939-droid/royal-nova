@@ -14,6 +14,7 @@ import { buildInterior } from './interior.ts';
 import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
 import { TRAY, TABLE_TOP_Y } from '../../../shared/dice.ts';
+import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS } from '../../../shared/games.ts';
 
 export const isMobile = matchMedia('(pointer: coarse)').matches;
 
@@ -95,7 +96,7 @@ export async function createWorld(container: HTMLElement): Promise<World> {
     g.name = `table:${spot.game}`;
     const custom = models.get(spot.game);
     g.add(custom ? custom.clone() : buildTable(spot));
-    if (spot.game === 'sicbo') g.add(sicboTray());
+    if (spot.game === 'sicbo' || spot.game === 'craps') g.add(sicboTray());
     addSign(g, spot);
     scene.add(g);
     tables.set(spot.game, g);
@@ -171,7 +172,7 @@ async function loadModels(): Promise<Map<string, THREE.Group>> {
 function addSign(g: THREE.Group, spot: TableSpot) {
   const el = document.createElement('div');
   el.className = 'sign' + (spot.open ? ' open' : '');
-  el.innerHTML = `${spot.name}<small>${spot.open ? '플레이 가능' : '곧 오픈'}</small>`;
+  el.innerHTML = `${spot.name}<small>${spot.open ? 'E · 플레이' : '곧 오픈'}</small>`;
   const label = new CSS2DObject(el);
   label.position.set(0, spot.game === 'horse' || spot.game === 'crash' ? 3.6 : 2.5, 0);
   g.add(label);
@@ -249,12 +250,17 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       const g = new THREE.Group();
       const stand = new THREE.Mesh(new THREE.BoxGeometry(spot.w, 1.0, spot.d), mat.base);
       stand.position.y = 0.5;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(spot.w - 0.1, 2.3, 0.12), mat.gold);
+      frame.position.set(0, 2.2, -0.32);
       const screen = new THREE.Mesh(new THREE.BoxGeometry(spot.w - 0.2, 2.2, 0.1), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.15 }));
       screen.position.set(0, 2.2, -0.3);
-      // 그래프 선
-      const pts = Array.from({ length: 30 }, (_, i) => new THREE.Vector3(-2.1 + i * 0.14, 1.3 + Math.pow(i / 29, 2.2) * 1.6, -0.24));
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#5cc98a' }));
-      g.add(stand, screen, line);
+      // 크래시 그래프가 그려지는 화면 (games/rounds.ts 가 캔버스 텍스처를 씌운다)
+      const display = new THREE.Mesh(new THREE.PlaneGeometry(spot.w - 0.3, (spot.w - 0.3) * 0.45), new THREE.MeshBasicMaterial({ color: '#0d0820' }));
+      display.position.set(0, 2.2, -0.245);
+      display.name = 'crashScreen';
+      display.userData.dynamic = true;
+      display.userData.noShadow = true;
+      g.add(stand, frame, screen, display);
       return g;
     }
     case 'plinko': {
@@ -262,14 +268,30 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), mat.base);
       board.position.set(0, 1.3, 0);
       g.add(board);
-      const pegGeo = new THREE.SphereGeometry(0.025, 8, 8);
-      for (let r = 0; r < 10; r++) {
-        for (let c = 0; c <= r + 2; c++) {
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), new THREE.MeshStandardMaterial({ color: '#160c26', roughness: 0.4, emissive: '#2a0f40', emissiveIntensity: 0.4 }));
+      back.position.set(0, 1.3, 0.061);
+      g.add(back);
+      // 서버와 같은 12줄 핀 (공은 games/solo.ts 가 같은 치수로 떨어뜨린다)
+      const { gap, rowGap, top, z } = PLINKO_3D;
+      const pegGeo = new THREE.SphereGeometry(0.014, 8, 8);
+      for (let r = 0; r < PLINKO_ROWS; r++) {
+        for (let c = 0; c < r + 3; c++) {
           const peg = new THREE.Mesh(pegGeo, mat.gold);
-          peg.position.set((c - (r + 2) / 2) * 0.12, 2.2 - r * 0.17, 0.08);
+          peg.position.set((c - (r + 2) / 2) * gap, top - r * rowGap, z - 0.02);
           g.add(peg);
         }
       }
+      // 아래 배수 칸 (보통 위험도 색)
+      PLINKO_PAY.mid.forEach((m, k) => {
+        const hot = Math.min(1, Math.log10(m + 1) / 1.6);
+        const c = new THREE.Color().setHSL((50 - hot * 50) / 360, 0.9, 0.5);
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(gap * 0.86, 0.06, 0.05), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5 }));
+        slot.position.set((k - PLINKO_ROWS / 2) * gap, top - PLINKO_ROWS * rowGap - 0.02, z - 0.02);
+        g.add(slot);
+      });
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 0.16), mat.gold);
+      crown.position.set(0, 2.45, 0);
+      g.add(crown);
       const foot = new THREE.Mesh(new THREE.BoxGeometry(2, 0.2, 1), mat.dark);
       foot.position.y = 0.1;
       g.add(foot);
@@ -279,21 +301,54 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       const g = new THREE.Group();
       const track = new THREE.Mesh(new THREE.BoxGeometry(spot.w, 0.9, spot.d), mat.base);
       track.position.y = 0.45;
-      const turf = roundedSlab(spot.w - 0.3, spot.d - 0.3, 0.02, 1.2, mat.felt('#4f8a3b'));
+      const turf = roundedSlab(spot.w - 0.3, spot.d - 0.3, 0.02, 1.2, mat.felt('#3f7a33'));
       turf.position.y = 0.92;
-      const lane = roundedSlab(spot.w - 1.4, spot.d - 1.4, 0.03, 0.7, mat.felt('#c9a87a'));
-      lane.position.y = 0.93;
-      g.add(track, turf, lane);
-      const colors = ['#e8604c', '#4c9be8', '#5cc98a', '#e8b84c', '#a66be0', '#e86bb4'];
-      colors.forEach((c, i) => {
-        const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.16, 4, 8), new THREE.MeshStandardMaterial({ color: c }));
-        h.rotation.z = Math.PI / 2;
-        h.position.set(-2.8 + i * 0.12, 1.02, 0.9 - i * 0.08);
-        g.add(h);
-      });
-      const board = new THREE.Mesh(new THREE.BoxGeometry(3, 1.4, 0.1), new THREE.MeshStandardMaterial({ color: '#111' }));
-      board.position.set(0, 2.4, -spot.d / 2);
-      g.add(board);
+      g.add(track, turf);
+      // 흙 트랙: 경기장 모양 고리 (말은 games/rounds.ts 의 trackPoint 를 따라 달린다)
+      const a = 2.55;
+      const stadium = (R: number) => {
+        const p = new THREE.Path();
+        p.moveTo(a, -R);
+        p.lineTo(-a, -R);
+        p.absarc(-a, 0, R, -Math.PI / 2, Math.PI / 2, true);
+        p.lineTo(a, R);
+        p.absarc(a, 0, R, Math.PI / 2, -Math.PI / 2, true);
+        return p;
+      };
+      // 안쪽·바깥쪽 경계를 같은 비율로 샘플링해 띠(고리)를 직접 만든다
+      const inner = stadium(0.3).getSpacedPoints(160);
+      const outerPts = stadium(0.95).getSpacedPoints(160);
+      const pos: number[] = [];
+      for (let i = 0; i < 160; i++) {
+        const [a0, a1, b0, b1] = [inner[i], inner[i + 1], outerPts[i], outerPts[i + 1]];
+        pos.push(a0.x, 0, -a0.y, b0.x, 0, -b0.y, a1.x, 0, -a1.y, a1.x, 0, -a1.y, b0.x, 0, -b0.y, b1.x, 0, -b1.y);
+      }
+      const dirtGeo = new THREE.BufferGeometry();
+      dirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      dirtGeo.computeVertexNormals();
+      const dirt = new THREE.Mesh(dirtGeo, new THREE.MeshStandardMaterial({ color: '#b08a5c', roughness: 0.95, side: THREE.DoubleSide }));
+      dirt.position.y = 0.962;
+      g.add(dirt);
+      // 흰 울타리
+      const railMat = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.4 });
+      for (const R of [0.3, 0.95]) {
+        const pts = stadium(R).getPoints(80).map((v) => new THREE.Vector3(v.x, 1.0, -v.y));
+        const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, 0.008, 6, true), railMat);
+        g.add(rail);
+      }
+      // 결승선 기둥 (앞 직선 왼쪽)
+      const finish = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.003, 0.65), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      finish.position.set(-0.0, 0.962, 0.62);
+      g.add(finish);
+      // 순위 전광판
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(3.3, 1.6, 0.12), mat.gold);
+      pole.position.set(0, 2.5, -spot.d / 2 - 0.05);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 1.45), new THREE.MeshBasicMaterial({ color: '#07140c' }));
+      board.position.set(0, 2.5, -spot.d / 2 + 0.02);
+      board.name = 'horseBoard';
+      board.userData.dynamic = true;
+      board.userData.noShadow = true;
+      g.add(pole, board);
       return g;
     }
     default:

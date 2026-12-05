@@ -76,6 +76,24 @@ export const sfx = {
     tone(330, 0.25, 0.1, 0, 'sine');
     tone(247, 0.35, 0.1, 0.15, 'sine');
   },
+  /** 카드 한 장 내려놓기 */
+  card() {
+    noiseBurst(0.06, 1800, 1.2, 0.3);
+  },
+  /** 버튼 눌림 */
+  pop() {
+    tone(880, 0.06, 0.08, 0, 'sine');
+  },
+  /** 폭발 (지뢰·크래시) */
+  boom() {
+    noiseBurst(0.5, 160, 0.7, 0.9);
+    tone(70, 0.5, 0.25, 0, 'sine');
+  },
+  /** 회전 소리 (룰렛·슬롯) */
+  spin(seconds: number) {
+    const n = Math.floor(seconds * 9);
+    for (let i = 0; i < n; i++) noiseBurst(0.02, 3800, 8, 0.1 * (1 - i / n), i * (0.08 + (i / n) * 0.12));
+  },
   /** 사업 수익 (동전 짤랑) */
   coin() {
     tone(1568, 0.09, 0.07, 0, 'square');
