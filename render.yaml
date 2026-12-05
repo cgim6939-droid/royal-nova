@@ -1,21 +1,19 @@
 # Render Blueprint: GitHub 저장소를 연결하면 게임 서버(WebSocket)가 자동으로 배포된다.
-# 계정·칩은 저장 디스크(/var/data)에 있는 SQLite 파일에 저장돼서, 재배포·재시작해도 남는다.
-# 디스크는 유료 플랜에서만 붙일 수 있다 (starter: 월 $7 + 디스크 1GB 월 $0.25).
+# 무료 플랜은 재시작하면 파일이 지워지므로, 계정 DB는 Upstash Redis에 백업했다가 켜질 때 복원한다 (server/src/backup.ts).
+# KV_REST_API_URL / KV_REST_API_TOKEN 값은 비밀이라 저장소에 넣지 않고 Render 화면에서 입력한다.
 services:
   - type: web
     name: royal-nova-server
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
-    disk:
-      name: casino-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "24"
-      - key: DB_FILE
-        value: /var/data/casino.db
+      - key: KV_REST_API_URL
+        sync: false
+      - key: KV_REST_API_TOKEN
+        sync: false
