@@ -1,4 +1,6 @@
-import { reactToToast } from './ui/fx.ts';
+import { celebrate, onWin, reactToToast } from './ui/fx.ts';
+import { WinFx3D } from './scene/fx3d.ts';
+import { setLoading } from './ui/loading.ts';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot } from '../../shared/world.ts';
@@ -32,7 +34,9 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   $('loading').classList.remove('hidden');
 
   const container = $('app');
+  setLoading(0.55, '카지노 짓는 중… 🏗️');
   const world = await createWorld(container);
+  setLoading(0.85, '딜러 부르는 중… 🤵');
   const physics = new ClientPhysics();
   const meInfo = welcome.players.find((p) => p.id === welcome.you)!;
   await physics.init(meInfo.x, meInfo.z);
@@ -106,6 +110,14 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   // ───────── 테이블 입장/퇴장 ─────────
   let atTable: TableSpot | null = null;
+  // 3D 승리 연출: 앉은 테이블 위 (없으면 내 발밑)에서 터진다
+  const winFx = new WinFx3D(world.scene);
+  onWin((_amount, tier) => {
+    const at = atTable && atTable.game !== 'crash' && atTable.game !== 'slots' && atTable.game !== 'plinko'
+      ? new THREE.Vector3(atTable.x, 0.97, atTable.z)
+      : me.avatar.root.position.clone().setY(0.02);
+    winFx.burst(at, tier);
+  });
   const enterTable = (spot: TableSpot) => {
     if (!spot.open || atTable) return;
     atTable = spot;
@@ -229,7 +241,15 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       case 'react':
         players.get(msg.id)?.avatar.emote(msg.emoji);
         break;
-      case 'system':
+      case 'system': {
+        // 다른 사람의 대박 알림이면 그 사람 자리에서 3D 연출
+        const m = msg.text.match(/^\S+\s(.+?)님 .*\+([\d,]+)칩/);
+        if (m) {
+          const who = [...players.values()].find((p) => p.info.nickname === m[1] && p.info.id !== welcome.you);
+          const amount = Number(m[2].replace(/,/g, ''));
+          if (who) winFx.burst(who.avatar.root.position.clone().setY(0.02), amount >= 50_000 ? 2 : 1);
+        }
+      }
         hud.system(msg.text);
         break;
       case 'error':
@@ -280,9 +300,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   let lastSent = { x: NaN, z: NaN, rotY: NaN, moving: false };
   let facing = me.info.rotY;
 
+  setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
-  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); } };
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); } };
 
   world.renderer.setAnimationLoop((now) => {
     timer.update(now);
@@ -338,6 +359,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     me.avatar.setOpacity(rig.avatarOpacity);
     sicbo.update(dt);
     for (const g of games.values()) g.update(dt);
+    winFx.update(dt);
 
     // 먼 테이블 간판은 흐리게
     for (const [, g] of world.tables) {

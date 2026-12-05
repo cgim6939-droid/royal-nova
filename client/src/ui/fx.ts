@@ -7,6 +7,11 @@ const TIER_NAME = ['WIN', 'BIG WIN', 'MEGA WIN', 'JACKPOT'];
 const TIER_COLOR = ['#f6dc8a', '#ffcf3a', '#ff7ad1', '#7fe3ff'];
 
 let layer: HTMLDivElement | null = null;
+let winListener: ((amount: number, tier: Tier) => void) | null = null;
+/** 3D 연출 등 승리 때 같이 실행할 것 */
+export function onWin(fn: (amount: number, tier: Tier) => void) {
+  winListener = fn;
+}
 let busyUntil = 0;
 
 function ensureLayer() {
@@ -56,6 +61,7 @@ export function celebrate(amount: number, tier: Tier) {
   root.querySelectorAll('.fx-win').forEach((e) => e.remove());
   const dur = [1900, 2900, 3800, 5200][tier];
   busyUntil = now + dur;
+  winListener?.(amount, tier);
 
   const wrap = document.createElement('div');
   wrap.className = `fx-win t${tier}`;

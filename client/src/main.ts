@@ -8,6 +8,7 @@ import { profile } from './ui/profile.ts';
 import { preview } from './ui/preview.ts';
 import { Phone } from './ui/phone.ts';
 import { installRipples } from './ui/fx.ts';
+import { setLoading, startLoadingScreen } from './ui/loading.ts';
 import { renderGamesStrip, renderRanking, renderTier, setupRanking, startMenuBackground } from './ui/menuDecor.ts';
 
 const TOKEN_KEY = 'casino.session';
@@ -26,14 +27,17 @@ let pendingJoin: { code: string; name: string } | null = null;
 let inGame = false;
 
 installRipples();
+startLoadingScreen();
+setLoading(0.08, '접속 중…');
 main();
 
 async function main() {
   // 서버가 자고 있으면 깨는 동안 계속 다시 시도한다
   const net = await Net.connectRetry((tries) => {
-    $('loading-text').textContent = tries < 3 ? '접속 중…' : `서버를 깨우는 중… (처음엔 최대 1분 걸릴 수 있어요)`;
+    setLoading(Math.min(0.3, 0.08 + tries * 0.012), tries < 3 ? '접속 중…' : `서버를 깨우는 중… (처음엔 최대 1분 걸릴 수 있어요)`);
   });
 
+  setLoading(0.35, '로그인 중…');
   const phone = new Phone(net);
   const buffered: ServerMsg[] = [];
   net.on((msg) => {
@@ -49,7 +53,7 @@ async function main() {
       show('pw-modal', false);
       show('create-modal', false);
       show('loading', true);
-      $('loading-text').textContent = '카지노 여는 중…';
+      setLoading(0.5, '카지노 여는 중…');
       void startGame(net, msg, buffered, phone);
       return;
     }
