@@ -68,6 +68,8 @@ tools/blender/build_models.py   Blender로 3D 모델 생성 → client/public/mo
 
 ## 배포
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/cgim6939-droid/royal-nova)
+
 - **게임 화면 (Vercel)**: 프로젝트 `royal-nova` → https://royal-nova.vercel.app
   - `vercel.json` 이 `client` 만 빌드해서 `client/dist` 를 올린다. `.vercelignore` 로 계정 DB·도구는 제외.
   - 미리보기 배포: `vercel deploy` / 본 배포: `vercel deploy --prod`
