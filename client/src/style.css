@@ -525,7 +525,7 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212, 175, 55
 .biz-buy { flex: none; min-width: 74px; padding: 7px 8px; font-size: 13px; font-weight: 900; display: flex; flex-direction: column; line-height: 1.15; }
 .biz-buy small { font-size: 9px; font-weight: 700; opacity: .8; }
 
-.ptabs { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.ptabs { display: flex; flex-wrap: wrap; gap: 5px; flex: none; }
 .ptabs button { flex: none; padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .ptabs button.on { background: var(--gold-grad); color: #1a1206; border-color: transparent; }
 .items { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

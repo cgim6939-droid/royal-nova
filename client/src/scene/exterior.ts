@@ -90,21 +90,21 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   }
   // 위아래 띠
   add(root, new THREE.Mesh(new THREE.BoxGeometry(bx1 - bx0 + 0.6, 0.5, 0.6), gold), 0, FACADE_H - 0.25, front + 0.2);
-  add(root, new THREE.Mesh(new THREE.BoxGeometry(bx1 - bx0, 0.08, 0.08), glow('#ff3f8f', 3)), 0, FACADE_H - 0.6, front + 0.3);
+  add(root, new THREE.Mesh(new THREE.BoxGeometry(bx1 - bx0, 0.08, 0.08), glow('#d9a441', 1.4)), 0, FACADE_H - 0.6, front + 0.3);
   // 아래 띠는 정문을 비켜서 양쪽으로
   for (const [a, b] of [[bx0, dl - 0.3], [dr + 0.3, bx1]]) {
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.08, 0.08), glow('#47d7ff', 2.4)), (a + b) / 2, 0.3, front + 0.08);
+    add(root, new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.08, 0.08), glow('#e8c27a', 1.1)), (a + b) / 2, 0.3, front + 0.08);
   }
 
   // ── 큰 네온 간판 ──
   const title = new THREE.Mesh(
     new THREE.PlaneGeometry(22, 4.4),
-    new THREE.MeshBasicMaterial({ map: neonText(CASINO_NAME, '#ffc94a', { w: 2048, h: 400, font: '900 250px "Georgia", "Times New Roman", serif' }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(2.4, 2.4, 2.4) }),
+    new THREE.MeshBasicMaterial({ map: neonText(CASINO_NAME, '#ffc94a', { w: 2048, h: 400, font: '900 250px "Georgia", "Times New Roman", serif' }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.05, 1.0, 0.9) }),
   );
   add(root, title, 0, 10.6, front + 0.35);
   const sub = new THREE.Mesh(
     new THREE.PlaneGeometry(12, 1.6),
-    new THREE.MeshBasicMaterial({ map: neonText('★  C A S I N O  ★', '#ff4fa3', { w: 1536, h: 200 }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) }),
+    new THREE.MeshBasicMaterial({ map: neonText('★  C A S I N O  ★', '#f0d39a', { w: 1536, h: 200 }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(0.9, 0.85, 0.75) }),
   );
   add(root, sub, 0, 7.9, front + 0.35);
 
@@ -121,7 +121,7 @@ export function buildExterior(scene: THREE.Scene): Exterior {
     const m = new THREE.Matrix4();
     pts.forEach((p, i) => {
       mesh.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z));
-      mesh.setColorAt(i, new THREE.Color(3, 2.4, 1.2));
+      mesh.setColorAt(i, new THREE.Color(1.5, 1.15, 0.6));
     });
     root.add(mesh);
     bulbs.push({ mesh, count: pts.length });
@@ -141,7 +141,7 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   add(canopy, under, 0, -0.26, cd / 2);
   const ctext = new THREE.Mesh(
     new THREE.PlaneGeometry(cw - 0.6, 0.5),
-    new THREE.MeshBasicMaterial({ map: neonText('WELCOME · 24 HOURS', '#ffffff', { w: 1536, h: 120 }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.8, 1.6, 1.2) }),
+    new THREE.MeshBasicMaterial({ map: neonText('WELCOME · 24 HOURS', '#ffffff', { w: 1536, h: 120 }), transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(0.8, 0.72, 0.58) }),
   );
   add(canopy, ctext, 0, 0, cd + 0.06);
   // 차양 기둥
@@ -281,7 +281,7 @@ export function buildExterior(scene: THREE.Scene): Exterior {
       for (const b of bulbs) {
         for (let i = 0; i < b.count; i++) {
           const on = (Math.floor(t * 6) + i) % 4 !== 0;
-          c.setRGB(on ? 3.2 : 0.5, on ? 2.5 : 0.35, on ? 1.2 : 0.15);
+          c.setRGB(on ? 1.5 : 0.35, on ? 1.15 : 0.25, on ? 0.6 : 0.1);
           b.mesh.setColorAt(i, c);
         }
         b.mesh.instanceColor!.needsUpdate = true;

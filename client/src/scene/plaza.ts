@@ -172,7 +172,7 @@ export function buildPlaza(root: THREE.Group) {
       c.fillStyle = '#0a0614';
       c.font = '800 40px sans-serif';
       c.textAlign = 'left';
-      const ticker = '  ♦ BLACKJACK ♦ BACCARAT ♦ SLOTS ♦ PLINKO ♦ KENO ♦ HORSE RACING ♦ MINES ♦ SIC BO ♦';
+      const ticker = '  ♦ BLACKJACK ♦ BACCARAT ♦ SLOTS ♦ PLINKO ♦ KENO ♦ HORSE RACING ♦ MINES ♦ SIC BO ♦ DRAGON TIGER ♦ VIDEO POKER ♦ TOWER ♦';
       const w = c.measureText(ticker).width;
       const off = (t * 120) % w;
       c.fillText(ticker, -off, 690);
