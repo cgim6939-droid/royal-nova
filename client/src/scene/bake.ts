@@ -105,3 +105,63 @@ export function mergeChildren(group: THREE.Object3D): THREE.BufferGeometry[] {
   }
   return made;
 }
+
+/**
+ * 움직이는 캐릭터용: 관절(Group)들을 뼈로 써서, 재질이 같은 부품을 관절에 상관없이 SkinnedMesh 하나로 합친다.
+ * 각 정점은 자기가 붙어 있던 관절 하나만 100% 따라가므로 관절을 돌리는 애니메이션이 그대로 된다.
+ * 캐릭터 하나가 수십 번 그리던 걸 재질 수(~8번)로 줄인다. 새로 만든 지오메트리를 돌려준다(정리용).
+ */
+export function skinRigid(root: THREE.Object3D, joints: THREE.Object3D[]): THREE.BufferGeometry[] {
+  root.updateMatrixWorld(true);
+  const bones = [root, ...joints];
+  const boneIndex = new Map(bones.map((b, i) => [b, i]));
+  const rootInv = root.matrixWorld.clone().invert();
+  const buckets = new Map<string, { mat: THREE.Material; cast: boolean; geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[] }>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.name || !m.visible || Array.isArray(m.material) || (m as THREE.SkinnedMesh).isSkinnedMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    // 가장 가까운 관절
+    let b: THREE.Object3D | null = m.parent;
+    while (b && !boneIndex.has(b)) b = b.parent;
+    if (!b) return;
+    // 이름 붙은 오브젝트 아래(폰 등)는 건드리지 않는다
+    for (let q: THREE.Object3D | null = m.parent; q && q !== b; q = q.parent) if (q.name) return;
+    const key = `${materialKey(m.material)}|${m.castShadow}`;
+    let k = buckets.get(key);
+    if (!k) buckets.set(key, (k = { mat: m.material, cast: m.castShadow, geos: [], meshes: [] }));
+    const g = prepare(m.geometry, rootInv.clone().multiply(m.matrixWorld));
+    if (!g) return;
+    const n = g.attributes.position.count;
+    const idx = new Uint16Array(n * 4);
+    const w = new Float32Array(n * 4);
+    const bi = boneIndex.get(b)!;
+    for (let v = 0; v < n; v++) {
+      idx[v * 4] = bi;
+      w[v * 4] = 1;
+    }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
+    k.geos.push(g);
+    k.meshes.push(m);
+  });
+  const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
+  const made: THREE.BufferGeometry[] = [];
+  for (const k of buckets.values()) {
+    const merged = mergeGeometries(k.geos, false);
+    for (const g of k.geos) g.dispose();
+    if (!merged) continue;
+    for (const m of k.meshes) m.removeFromParent();
+    const sm = new THREE.SkinnedMesh(merged, k.mat);
+    sm.castShadow = k.cast;
+    sm.receiveShadow = true;
+    root.add(sm);
+    sm.updateMatrixWorld(true);
+    sm.bind(skeleton, sm.matrixWorld);
+    // 화면 밖 판정용 구: 자세가 바뀌어도 넉넉하게
+    merged.computeBoundingSphere();
+    sm.boundingSphere = merged.boundingSphere!.clone();
+    sm.boundingSphere.radius += 0.6;
+    made.push(merged);
+  }
+  return made;
+}

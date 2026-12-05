@@ -2,7 +2,7 @@
 // 정면은 -z. 발바닥이 y=0. 걷기·달리기·숨쉬기·주변 둘러보기·폰 보기·리액션 동작을 절차적으로 만든다.
 
 import * as THREE from 'three';
-import { mergeChildren } from './bake.ts';
+import { mergeChildren, skinRigid } from './bake.ts';
 import { CLOTH_COLORS, HAIR_COLORS, SKIN_TONES, type Appearance, type Look } from '../../../shared/look.ts';
 
 // ───────── 공유 지오메트리 캐시 (피규어 여러 개가 같이 씀) ─────────
@@ -82,6 +82,12 @@ export class Figure {
   constructor(look: Look) {
     this.look = look;
     this.build();
+    this.compact();
+  }
+
+  /** 재질이 같은 부품을 관절에 상관없이 하나로 합쳐(관절 = 뼈) 드로우콜을 줄인다 (캐릭터 하나 ~30 → ~8) */
+  private compact() {
+    this.ownGeos.push(...skinRigid(this.root, Object.values(this.j)));
   }
 
   setLook(look: Look) {
@@ -96,6 +102,7 @@ export class Figure {
     this.mats = [];
     this.ownGeos = [];
     this.build();
+    this.compact();
     for (const [k, e] of saved) this.j[k]?.rotation.copy(e);
     this.setPhone(this.phoneOn);
     this.setOpacity(this.opacity);
