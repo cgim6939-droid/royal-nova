@@ -5,6 +5,7 @@ import { ENTRANCE, FACADE_DEPTH, FOUNTAINS, HALL, LAMPS, PALMS, ROPE, WORLD } fr
 import { asphaltTexture, glowTexture, marbleTexture, neonText, pavingTexture, windowsTexture } from './textures.ts';
 import { glow, gold } from './interior.ts';
 import { bakeStatic } from './bake.ts';
+import { buildPlaza } from './plaza.ts';
 
 export const CASINO_NAME = 'ROYAL NOVA';
 
@@ -256,6 +257,9 @@ export function buildExterior(scene: THREE.Scene): Exterior {
     cars.push({ g, speed: (lane ? -1 : 1) * (9 + Math.random() * 6), lane });
   }
 
+  // ── 광장 소품 (벤치·화단·조형물·슈퍼카·전광판·분수 물방울) ──
+  const plazaUpdate = buildPlaza(root);
+
   root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) {
       const m = (o as THREE.Mesh).material as THREE.Material;
@@ -288,6 +292,7 @@ export function buildExterior(scene: THREE.Scene): Exterior {
         beam.rotation.x = -0.25 + Math.cos(t * 0.27 + i) * 0.2;
       });
       for (const w of waters) (w.material as THREE.MeshPhysicalMaterial).emissiveIntensity = 0.9 + Math.sin(t * 2 + w.position.x) * 0.15;
+      plazaUpdate(dt, t);
       // 차
       for (const car of cars) {
         car.g.position.x += car.speed * dt;

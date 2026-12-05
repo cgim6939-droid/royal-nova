@@ -33,29 +33,64 @@
 
     <!-- 메뉴 (로비) -->
     <section id="menu" class="hidden">
+      <canvas id="menu-bg"></canvas>
       <div class="menu">
         <header class="menu-top">
-          <div class="brand"><span>♛</span> ROYAL NOVA</div>
-          <button id="logout" class="small ghost">로그아웃</button>
-        </header>
-        <div class="hero card">
-          <div class="hero-stage" id="hero-stage"></div>
-          <div class="hero-info">
-            <div class="me" id="menu-nick"></div>
-            <div class="chips"><span class="chip-icon"></span><span id="menu-chips">0</span></div>
-            <div class="hero-income" id="menu-income"></div>
-            <div class="hero-btns">
-              <button class="small" id="menu-phone">📱 폰 열기</button>
-              <button class="small ghost" id="menu-style">👔 꾸미기</button>
-            </div>
+          <div class="brand"><span class="crown">♛</span><span class="brand-text">ROYAL NOVA</span></div>
+          <div class="top-right-info">
+            <span class="online-pill" id="menu-online"><i></i><b>0</b><span class="ol-text">명 접속 중</span></span>
+            <button id="logout" class="small ghost">로그아웃</button>
           </div>
+        </header>
+
+        <div class="menu-grid">
+          <div class="menu-main">
+            <div class="hero card">
+              <div class="hero-stage" id="hero-stage"><div class="stage-floor"></div></div>
+              <div class="hero-info">
+                <div class="tier-badge" id="menu-tier"></div>
+                <div class="me" id="menu-nick"></div>
+                <div class="chips"><span class="chip-icon"></span><span id="menu-chips">0</span></div>
+                <div class="tier-bar"><div class="fill" id="menu-tier-fill"></div></div>
+                <div class="tier-next" id="menu-tier-next"></div>
+                <div class="hero-stats">
+                  <div><small>칩 순위</small><b id="menu-rank">-</b></div>
+                  <div><small>사업</small><b id="menu-income-v">0</b></div>
+                  <div><small>아이템</small><b id="menu-items">0</b></div>
+                </div>
+                <div class="hero-income" id="menu-income"></div>
+                <div class="hero-btns">
+                  <button class="small" id="menu-phone">📱 폰 열기</button>
+                  <button class="small ghost" id="menu-style">👔 꾸미기</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="menu-actions">
+              <button id="open-create" class="primary big-btn shine"><span>＋</span><div><b>방 만들기</b><small>친구 초대하고 같이 놀기</small></div></button>
+              <button id="quick-join" class="big-btn shine"><span>⚡</span><div><b>빠른 입장</b><small>열린 방에 바로 들어가기</small></div></button>
+            </div>
+
+            <div class="games-strip" id="games-strip"></div>
+
+            <div class="list-head"><h3>열린 방</h3><span id="room-count" class="hint"></span></div>
+            <div id="room-list" class="room-list"></div>
+          </div>
+
+          <aside class="menu-side card" id="rank-card">
+            <div class="rank-head">
+              <h3>🏆 랭킹</h3>
+              <nav class="tabs small-tabs" id="rank-tabs">
+                <button type="button" data-k="chips" class="on">칩</button>
+                <button type="button" data-k="income">사업</button>
+              </nav>
+            </div>
+            <div class="podium" id="rank-podium"></div>
+            <ol class="rank-list" id="rank-list"></ol>
+            <div class="rank-me" id="rank-me"></div>
+            <div class="tier-legend" id="tier-legend"></div>
+          </aside>
         </div>
-        <div class="menu-actions">
-          <button id="open-create" class="primary big-btn"><span>＋</span>방 만들기</button>
-          <button id="quick-join" class="big-btn"><span>⚡</span>빠른 입장</button>
-        </div>
-        <div class="list-head"><h3>열린 방</h3><span id="room-count" class="hint"></span></div>
-        <div id="room-list" class="room-list"></div>
       </div>
     </section>
 

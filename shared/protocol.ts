@@ -35,6 +35,41 @@ export interface AccountInfo {
   nextIncomeIn: number;
 }
 
+/** 랭킹 한 줄 */
+export interface RankRow {
+  rank: number;
+  nickname: string;
+  value: number;
+  online: boolean;
+  me: boolean;
+}
+
+export interface Ranking {
+  chips: RankRow[];
+  income: RankRow[];
+  /** 내 순위 (전체 중) */
+  myChipRank: number;
+  myIncomeRank: number;
+  total: number;
+  online: number;
+}
+
+/** 칩으로 정하는 등급 */
+export const TIERS = [
+  { name: '브론즈', min: 0, color: '#c8875a', icon: '🥉' },
+  { name: '실버', min: 5_000, color: '#c9d2dc', icon: '🥈' },
+  { name: '골드', min: 20_000, color: '#f2c94c', icon: '🥇' },
+  { name: '플래티넘', min: 100_000, color: '#7fe3d6', icon: '💠' },
+  { name: '다이아', min: 500_000, color: '#8fc7ff', icon: '💎' },
+  { name: '로열', min: 2_000_000, color: '#ff7ad1', icon: '👑' },
+] as const;
+
+export function tierOf(chips: number) {
+  let t: (typeof TIERS)[number] = TIERS[0];
+  for (const x of TIERS) if (chips >= x.min) t = x;
+  return t;
+}
+
 /** 로비 방 목록에 보이는 정보 (비밀번호는 절대 보내지 않음) */
 export interface RoomSummary {
   code: string;
@@ -72,6 +107,7 @@ export type ClientMsg =
   /** rejoin: 끊겼다가 다시 들어올 때. 서버 재시작으로 방이 없어졌으면 같은 코드로 다시 만든다 */
   | { t: 'lobby:join'; code: string; password?: string; rejoin?: { name: string; maxPlayers: number } }
   | { t: 'lobby:quick' }
+  | { t: 'lobby:ranking' }
   // 프로필·경제 (로비와 방 어디서나)
   | { t: 'profile:appearance'; appearance: Appearance }
   | { t: 'shop:buy'; item: string }
@@ -96,6 +132,7 @@ export type ServerMsg =
   | { t: 'auth:error'; message: string }
   | { t: 'auth:loggedOut' }
   | { t: 'lobby:rooms'; rooms: RoomSummary[] }
+  | { t: 'ranking'; ranking: Ranking }
   | { t: 'lobby:error'; message: string; needPassword?: boolean }
   | { t: 'profile'; account: AccountInfo }
   | { t: 'profile:error'; message: string }

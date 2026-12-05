@@ -7,6 +7,7 @@ import { startGame } from './game.ts';
 import { profile } from './ui/profile.ts';
 import { preview } from './ui/preview.ts';
 import { Phone } from './ui/phone.ts';
+import { renderGamesStrip, renderRanking, renderTier, setupRanking, startMenuBackground } from './ui/menuDecor.ts';
 
 const TOKEN_KEY = 'casino.session';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -73,6 +74,10 @@ async function main() {
 
   setupAuth(net);
   setupMenu(net, phone);
+  startMenuBackground();
+  renderGamesStrip();
+  setupRanking(() => net.send({ t: 'lobby:ranking' }));
+  menuNet = net;
   profile.on((a) => {
     account = a;
     if (!inGame) renderMe();
@@ -118,6 +123,9 @@ function handleMenu(net: Net, msg: ServerMsg) {
     case 'lobby:rooms':
       rooms = msg.rooms;
       renderRooms(net);
+      break;
+    case 'ranking':
+      renderRanking(msg.ranking);
       break;
     case 'lobby:error':
       if (msg.needPassword && pendingJoin) {
@@ -244,12 +252,15 @@ function setupMenu(net: Net, phone: Phone) {
   });
 }
 
+let menuNet: Net | null = null;
+
 function showMenu() {
   show('loading', false);
   show('auth', false);
   show('disconnected', false);
   show('menu', true);
   renderMe();
+  menuNet?.send({ t: 'lobby:ranking' });
 }
 
 function renderMe() {
@@ -261,6 +272,7 @@ function renderMe() {
   uname.textContent = ` @${account.username}`;
   nick.appendChild(uname);
   $('menu-chips').textContent = account.chips.toLocaleString();
+  renderTier(account);
   $('menu-income').textContent = account.income > 0 ? `📱 사업 수익 10초마다 +${account.income.toLocaleString()}` : '📱 폰에서 온라인 사업을 시작해 보세요';
   const stage = $('hero-stage');
   // 폰이 열려 있으면 미리보기는 폰의 꾸미기 앱이 쓰는 중

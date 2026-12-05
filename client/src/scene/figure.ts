@@ -163,6 +163,12 @@ export class Figure {
     const pelvis = this.mesh(capsule(0.14, 0.12), bottom, hips, 0, -0.02, 0);
     pelvis.rotation.z = Math.PI / 2;
     pelvis.scale.set(f ? 1.05 : 1, 1, 0.78);
+    // 뒷주머니
+    const pocketMat = this.mat(new THREE.Color(o.bottom).multiplyScalar(0.8).getStyle(), { rough: 0.7, metal: o.kind === 'gold' ? 0.6 : 0 });
+    for (const sx of [-1, 1]) {
+      const pk = this.mesh(box(0.07, 0.075, 0.012), pocketMat, hips, sx * 0.065, -0.05, 0.106);
+      pk.rotation.y = sx * 0.25;
+    }
     // 벨트
     if (o.kind !== 'hoodie') {
       const belt = this.mesh(cyl(waistR + 0.012, waistR + 0.016, 0.035, 24), this.mat(o.kind === 'gold' ? '#111' : '#2a1d14', { rough: 0.3, coat: 0.9 }), hips, 0, 0.07, 0);
@@ -199,6 +205,7 @@ export class Figure {
     for (const s of [-1, 1]) {
       const ear = this.mesh(sphere(0.03, 12, 10), skin, head, s * 0.135, 0.13, 0.005);
       ear.scale.set(0.45, 1, 0.75);
+      if (f) this.mesh(sphere(0.01, 10, 8), this.mat('#d4af37', { metal: 1, rough: 0.15 }), head, s * 0.14, 0.1, 0.005);
     }
 
     // 팔
@@ -212,6 +219,7 @@ export class Figure {
         this.mesh(capsule(0.056, 0.17), top, sh, 0, -0.13, 0);
       } else {
         this.mesh(cyl(0.064, 0.06, 0.11, 18), top, sh, 0, -0.06, 0);
+        this.mesh(cyl(0.062, 0.062, 0.018, 18), this.mat(new THREE.Color(o.top).multiplyScalar(0.78).getStyle(), { rough: 0.7 }), sh, 0, -0.112, 0);
         this.mesh(capsule(0.048, 0.16), skin, sh, 0, -0.15, 0);
       }
       const el = this.joint(`${side}Elbow`, sh, 0, -0.27, 0);
@@ -224,6 +232,15 @@ export class Figure {
       palm.scale.set(0.78, 1.15, 0.52);
       const thumb = this.mesh(capsule(0.016, 0.035), skin, hand, -s * -0.03, -0.02, -0.018);
       thumb.rotation.z = s * 0.6;
+      // 손가락 4개 (살짝 말린)
+      for (let k = 0; k < 4; k++) {
+        const fx = (k - 1.5) * 0.0145;
+        const finger = this.mesh(capsule(0.0085, k === 0 || k === 3 ? 0.026 : 0.034), skin, hand, fx, -0.088 + (k === 0 || k === 3 ? 0.004 : 0), 0.004);
+        finger.rotation.x = 0.35;
+      }
+      // 소매 끝단
+      if (o.kind === 'hoodie') this.mesh(cyl(0.054, 0.05, 0.035, 16), this.mat(new THREE.Color(o.top).multiplyScalar(0.8).getStyle(), { rough: 0.8 }), el, 0, -0.2, 0);
+      if (o.kind === 'suit' || o.kind === 'tux' || o.kind === 'gold') this.mesh(sphere(0.008), this.mat('#d4af37', { metal: 1, rough: 0.2 }), el, s * 0.045, -0.2, 0); // 커프스 단추
     }
 
     // 다리
@@ -234,12 +251,25 @@ export class Figure {
       const knee = this.joint(`${side}Knee`, hip, 0, -0.39, 0);
       this.mesh(capsule(0.064, 0.27), bottom, knee, 0, -0.19, 0);
       if (o.kind === 'tux') this.mesh(box(0.012, 0.6, 0.02), this.mat('#2a2a30', { rough: 0.15, coat: 1 }), hip, s * 0.078, -0.3, 0); // 턱시도 바지 줄
+      if (o.kind === 'casual') this.mesh(cyl(0.07, 0.07, 0.04, 18), this.mat(new THREE.Color(o.bottom).multiplyScalar(1.15).getStyle(), { rough: 0.7 }), knee, 0, -0.33, 0); // 롤업
       const foot = this.joint(`${side}Foot`, knee, 0, -0.38, 0);
       const sh = this.mesh(capsule(0.056, 0.13), shoe, foot, 0, -0.045, -0.04);
       sh.rotation.x = Math.PI / 2;
       sh.scale.set(1, 1, 0.82);
       const so = this.mesh(box(0.11, 0.022, 0.26), sole, foot, 0, -0.085, -0.04);
       so.scale.x = 1;
+      if (o.kind === 'casual' || o.kind === 'hoodie' || o.kind === 'gold') {
+        // 운동화: 옆 줄무늬, 끈, 뒤꿈치 탭
+        for (const sx of [-1, 1]) {
+          const stripe = this.mesh(box(0.004, 0.022, 0.11), sole, foot, sx * 0.057, -0.05, -0.04);
+          stripe.rotation.x = -0.25;
+        }
+        for (let k = 0; k < 3; k++) this.mesh(box(0.05, 0.006, 0.01), white, foot, 0, -0.002 - k * 0.004, -0.075 - k * 0.025);
+        this.mesh(box(0.03, 0.04, 0.012), sole, foot, 0, -0.03, 0.085);
+      } else {
+        // 구두: 앞코 광택 띠
+        this.mesh(box(0.1, 0.008, 0.01), this.mat('#3a2a20', { rough: 0.2, coat: 1 }), foot, 0, -0.06, -0.1);
+      }
     }
 
     this.accessories(white, black);
@@ -257,6 +287,10 @@ export class Figure {
       const collar = this.mesh(torus(0.065, 0.014), this.mat(new THREE.Color(o.top).multiplyScalar(0.8).getStyle(), { rough: 0.6 }), spine, 0, 0.44, 0);
       collar.rotation.x = Math.PI / 2;
       collar.scale.y = 0.8;
+      // 가슴 왕관 자수 + 주머니
+      const emblem = this.mesh(geo('emblem', () => new THREE.CylinderGeometry(0.018, 0.018, 0.006, 5)), this.mat('#d4af37', { metal: 0.9, rough: 0.25 }), spine, 0.075, 0.31, front - 0.004);
+      emblem.rotation.x = Math.PI / 2;
+      this.mesh(box(0.07, 0.006, 0.012), this.mat(new THREE.Color(o.top).multiplyScalar(0.8).getStyle(), { rough: 0.6 }), spine, -0.07, 0.29, front - 0.003);
       return;
     }
     if (o.kind === 'hoodie') {
@@ -290,6 +324,7 @@ export class Figure {
       this.mesh(box(0.045, 0.035, 0.014), tie.material as THREE.Material, spine, 0, 0.42, front - 0.006);
     }
     for (const y of [0.12, 0.05]) this.mesh(sphere(0.011), this.mat('#d4af37', { metal: 1, rough: 0.2 }), spine, 0, y, front - 0.004);
+    for (const sx of [-1, 1]) this.mesh(box(0.075, 0.018, 0.012), lapelMat, spine, sx * 0.095, 0.06, front * 0.83 - 0.004);
     this.mesh(box(0.05, 0.025, 0.012), o.kind === 'gold' ? black : white, spine, -0.11, 0.3, front + 0.02);
   }
 
@@ -300,6 +335,7 @@ export class Figure {
       const eye = this.mesh(sphere(0.022, 16, 12), black, head, s * 0.047, 0.145, -0.133);
       eye.scale.set(1, f ? 1.35 : 1.2, 0.55);
       this.mesh(sphere(0.0065, 8, 6), hl, head, s * 0.047 + 0.007, 0.156, -0.145);
+      this.mesh(sphere(0.0032, 6, 5), hl, head, s * 0.047 - 0.006, 0.136, -0.144);
       if (f) {
         const lash = this.mesh(box(0.034, 0.006, 0.006), black, head, s * 0.05, 0.177, -0.135);
         lash.rotation.z = s * -0.25;

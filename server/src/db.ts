@@ -149,6 +149,22 @@ export class AccountStore {
     return row?.chips ?? 0;
   }
 
+  /** 전체 랭킹: 칩 순, 사업 수익 순 */
+  ranking(meId: number, limit = 30) {
+    const rows = this.db.prepare('SELECT id, nickname, chips, businesses FROM accounts').all() as { id: number; nickname: string; chips: number; businesses: string }[];
+    const list = rows.map((r) => ({ id: r.id, nickname: r.nickname, chips: r.chips, income: incomePerTick((safeJson(r.businesses) ?? {}) as Record<string, number>) }));
+    const by = (key: 'chips' | 'income') => [...list].sort((a, b) => b[key] - a[key] || a.id - b.id);
+    const chips = by('chips');
+    const income = by('income').filter((r) => r.income > 0);
+    return {
+      chips: chips.slice(0, limit),
+      income: income.slice(0, limit),
+      myChipRank: chips.findIndex((r) => r.id === meId) + 1,
+      myIncomeRank: income.findIndex((r) => r.id === meId) + 1,
+      total: list.length,
+    };
+  }
+
   getChips(accountId: number): number {
     const row = this.db.prepare('SELECT chips FROM accounts WHERE id = ?').get(accountId) as { chips: number } | undefined;
     return row?.chips ?? 0;

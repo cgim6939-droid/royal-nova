@@ -206,6 +206,22 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         return;
     }
 
+    // ───── 랭킹 (어디서나) ─────
+    if (msg.t === 'lobby:ranking') {
+      const r = store.ranking(c.account.id);
+      const row = (key: 'chips' | 'income') => (x: { id: number; nickname: string; chips: number; income: number }, i: number) => ({
+        rank: i + 1,
+        nickname: x.nickname,
+        value: x[key],
+        online: online.has(x.id),
+        me: x.id === c.account!.id,
+      });
+      return send(c, {
+        t: 'ranking',
+        ranking: { chips: r.chips.map(row('chips')), income: r.income.map(row('income')), myChipRank: r.myChipRank, myIncomeRank: r.myIncomeRank, total: r.total, online: online.size },
+      });
+    }
+
     // ───── 로비 ─────
     if (!c.room) {
       if (msg.t === 'lobby:create') {
