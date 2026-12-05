@@ -71,6 +71,7 @@ function fakeHost(players: string[], start = 100_000) {
       chips.set(p, c - a);
       return true;
     },
+    refund: (p, a) => host.credit(p, a),
     credit: (p, a) => {
       assert.ok(Number.isInteger(a) && a >= 0, `credit 정수 아님: ${a}`);
       chips.set(p, chips.get(p)! + a);

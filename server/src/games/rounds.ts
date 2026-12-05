@@ -91,7 +91,7 @@ abstract class RoundTable<B extends { amount: number }> implements GameModule {
     if (this.phase !== 'betting') return '지금은 취소할 수 없어요';
     const mine = this.bets.filter((b) => b.playerId === pid && this.clearable(b.bet));
     if (!mine.length) return null;
-    this.host.credit(pid, mine.reduce((s, b) => s + b.bet.amount, 0));
+    this.host.refund(pid, mine.reduce((s, b) => s + b.bet.amount, 0));
     this.bets = this.bets.filter((b) => !mine.includes(b));
     if (!this.bets.length) {
       this.startAt = null;
@@ -145,7 +145,7 @@ abstract class RoundTable<B extends { amount: number }> implements GameModule {
   }
   dispose() {
     this.cancel();
-    for (const { playerId, bet } of this.bets) this.host.credit(playerId, bet.amount);
+    for (const { playerId, bet } of this.bets) this.host.refund(playerId, bet.amount);
     this.bets = [];
   }
 }

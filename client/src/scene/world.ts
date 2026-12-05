@@ -13,6 +13,7 @@ import { HALL, TABLES, WORLD, type GameId, type TableSpot } from '../../../share
 import { buildInterior } from './interior.ts';
 import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
+import { settingsFor, type QualityLevel } from './quality.ts';
 import { TRAY, TABLE_TOP_Y } from '../../../shared/dice.ts';
 import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS } from '../../../shared/games.ts';
 
@@ -46,16 +47,23 @@ export interface World {
   resize(w: number, h: number): void;
   /** 애니메이션 (문, 네온, 차, 딜러) — people: 문을 여는 사람들 위치 */
   update(dt: number, people: THREE.Vector3[]): void;
+  /** 화질 단계 바꾸기 */
+  setQuality(level: QualityLevel): void;
 }
 
-export async function createWorld(container: HTMLElement): Promise<World> {
-  const renderer = new THREE.WebGLRenderer({ antialias: !isMobile || devicePixelRatio < 2, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 2));
+export async function createWorld(container: HTMLElement, level: QualityLevel = 0): Promise<World> {
+  // 후처리(블룸)를 거치므로 화면 자체의 안티에일리어싱은 효과가 없다 (꺼서 메모리·속도 절약)
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  let q = settingsFor(level, isMobile);
+  renderer.setPixelRatio(q.pixelRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = 0.86;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // 그림자는 화질에 따라 몇 프레임마다 한 번씩만 다시 그린다
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -72,7 +80,8 @@ export async function createWorld(container: HTMLElement): Promise<World> {
   const key = new THREE.DirectionalLight('#ffe0b0', 1.5);
   key.position.set(-8, 24, 10);
   key.castShadow = true;
-  key.shadow.mapSize.setScalar(isMobile ? 1024 : 4096);
+  key.shadow.mapSize.setScalar(isMobile ? 1024 : 2048);
+  key.castShadow = q.shadows;
   const sc = key.shadow.camera;
   sc.left = WORLD.minX - 2; sc.right = WORLD.maxX + 2; sc.top = WORLD.maxZ + 4; sc.bottom = HALL.minZ - 4;
   sc.near = 1; sc.far = 70;
@@ -114,14 +123,17 @@ export async function createWorld(container: HTMLElement): Promise<World> {
   }
 
   // ── 후처리: 블룸 ──
+  // 후처리 버퍼의 MSAA는 일부 기기에서 화면이 까맣게 나와서 쓰지 않는다
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, new THREE.PerspectiveCamera());
   composer.addPass(renderPass);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), isMobile ? 0.4 : 0.5, 0.45, 1.0);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), isMobile ? 0.26 : 0.32, 0.35, 1.08);
   composer.addPass(bloom);
+  bloom.enabled = q.bloom;
   composer.addPass(new OutputPass());
 
   const timer = { t: 0 };
+  let frame = 0;
   return {
     scene,
     renderer,
@@ -129,6 +141,7 @@ export async function createWorld(container: HTMLElement): Promise<World> {
     models,
     render(camera) {
       renderPass.camera = camera;
+      if (q.shadows && frame++ % q.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       composer.render();
     },
     resize(w, h) {
@@ -136,6 +149,17 @@ export async function createWorld(container: HTMLElement): Promise<World> {
       composer.setSize(w, h);
       // 모바일은 블룸을 절반 해상도로
       if (isMobile) bloom.resolution.set(w / 2, h / 2);
+    },
+    setQuality(l) {
+      q = settingsFor(l, isMobile);
+      renderer.setPixelRatio(q.pixelRatio);
+      composer.setPixelRatio(q.pixelRatio);
+      composer.setSize(innerWidth, innerHeight);
+      bloom.enabled = q.bloom;
+      if (key.castShadow !== q.shadows) {
+        key.castShadow = q.shadows;
+        renderer.shadowMap.needsUpdate = true;
+      }
     },
     update(dt, people) {
       timer.t += dt;

@@ -13,6 +13,7 @@ export function onWin(fn: (amount: number, tier: Tier) => void) {
   winListener = fn;
 }
 let busyUntil = 0;
+export type { Tier };
 
 function ensureLayer() {
   if (layer) return layer;
@@ -49,7 +50,8 @@ export function celebrateWin(amount: number, mult: number) {
   celebrate(amount, tier);
 }
 
-export function celebrate(amount: number, tier: Tier) {
+/** title: 배너 제목을 바꾸고 싶을 때 (예: 보상 받기) */
+export function celebrate(amount: number, tier: Tier, title?: string) {
   const now = performance.now();
   // 같은 승리가 토스트와 직접 호출로 두 번 들어오면 한 번만
   const key = String(amount);
@@ -61,7 +63,7 @@ export function celebrate(amount: number, tier: Tier) {
   root.querySelectorAll('.fx-win').forEach((e) => e.remove());
   const dur = [1900, 2900, 3800, 5200][tier];
   busyUntil = now + dur;
-  winListener?.(amount, tier);
+  if (!title) winListener?.(amount, tier);
 
   const wrap = document.createElement('div');
   wrap.className = `fx-win t${tier}`;
@@ -70,7 +72,7 @@ export function celebrate(amount: number, tier: Tier) {
   wrap.appendChild(cv);
   const banner = document.createElement('div');
   banner.className = 'fx-banner';
-  banner.innerHTML = `${tier >= 1 ? '<div class="fx-rays"></div>' : ''}<div class="fx-title">${TIER_NAME[tier]}</div><div class="fx-amount">+<b>0</b></div>`;
+  banner.innerHTML = `${tier >= 1 ? '<div class="fx-rays"></div>' : ''}<div class="fx-title">${title ?? TIER_NAME[tier]}</div><div class="fx-amount">+<b>0</b></div>`;
   wrap.appendChild(banner);
   root.appendChild(wrap);
   wrap.addEventListener('pointerdown', () => finish());

@@ -1,6 +1,7 @@
 // 내 계정 정보(칩·외형·인벤토리·사업)를 들고 있다가 바뀌면 화면들에 알린다.
 
 import type { AccountInfo, ServerMsg } from '../../../shared/protocol.ts';
+import type { ProgressEvent, ProgressInfo } from '../../../shared/progress.ts';
 
 type Listener = (a: AccountInfo) => void;
 
@@ -11,6 +12,7 @@ class ProfileStore {
   private listeners = new Set<Listener>();
   private incomeListeners = new Set<(amount: number, offline: boolean) => void>();
   private errorListeners = new Set<(msg: string) => void>();
+  private progressListeners = new Set<(p: ProgressInfo, events: ProgressEvent[]) => void>();
 
   set(a: AccountInfo) {
     this.account = a;
@@ -40,6 +42,12 @@ class ProfileStore {
   onError(fn: (msg: string) => void) {
     this.errorListeners.add(fn);
   }
+  /** 레벨·출석·미션이 바뀌었을 때 (events: 레벨업·미션 완료 등) */
+  onProgress(fn: (p: ProgressInfo, events: ProgressEvent[]) => void) {
+    this.progressListeners.add(fn);
+    if (this.account) fn(this.account.progress, []);
+    return () => this.progressListeners.delete(fn);
+  }
 
   private emit() {
     if (this.account) for (const fn of this.listeners) fn(this.account);
@@ -51,7 +59,12 @@ class ProfileStore {
       case 'auth:ok':
       case 'profile':
         this.set(msg.account);
+        for (const fn of this.progressListeners) fn(msg.account.progress, []);
         return msg.t === 'profile';
+      case 'progress':
+        if (this.account) this.account.progress = msg.p;
+        for (const fn of this.progressListeners) fn(msg.p, msg.events ?? []);
+        return true;
       case 'profile:error':
         for (const fn of this.errorListeners) fn(msg.message);
         return true;

@@ -29,6 +29,7 @@ interface Member {
   lastChat: number;
   look: Look;
   phone: boolean;
+  level: number;
 }
 
 /** 게임 테이블이 방에 요청할 수 있는 것들 */
@@ -37,8 +38,10 @@ export interface GameHost {
   system(text: string): void;
   /** 칩을 쓴다. 부족하면 false */
   spend(playerId: string, amount: number): boolean;
-  /** 칩을 준다. 방을 나간 플레이어에게도 저장된다 */
+  /** 칩을 준다(당첨금). 방을 나간 플레이어에게도 저장된다 */
   credit(playerId: string, amount: number): void;
+  /** 건 칩을 그대로 돌려준다 (취소·방 닫힘). 당첨으로 치지 않는다 */
+  refund(playerId: string, amount: number): void;
   /** 한 사람에게만 보낸다 (개인 게임 상태) */
   sendTo(playerId: string, msg: ServerMsg): void;
   nameOf(playerId: string): string;
@@ -58,12 +61,45 @@ export class Room implements GameHost {
     private readonly password: string,
     readonly host: string,
     private store: AccountStore,
+    /** 게임에서 칩을 걸거나 받았을 때 (성장·미션 집계) */
+    private onActivity: (accountId: number, kind: 'bet' | 'win', game: GameId, amount: number) => void = () => {},
   ) {
-    this.sicbo = new SicBoTable(this);
-    for (const g of [
-      new Slots(this), new Plinko(this), new Mines(this), new Keno(this), new Hilo(this), new Blackjack(this),
-      new Roulette(this), new Baccarat(this), new Craps(this), new Crash(this), new HorseRace(this), new Holdem(this),
-    ]) this.games.set(g.id, g);
+    this.sicbo = new SicBoTable(this.hostFor('sicbo'));
+    const make: [GameId, (h: GameHost) => GameModule][] = [
+      ['slots', (h) => new Slots(h)], ['plinko', (h) => new Plinko(h)], ['mines', (h) => new Mines(h)], ['keno', (h) => new Keno(h)],
+      ['hilo', (h) => new Hilo(h)], ['blackjack', (h) => new Blackjack(h)], ['roulette', (h) => new Roulette(h)], ['baccarat', (h) => new Baccarat(h)],
+      ['craps', (h) => new Craps(h)], ['crash', (h) => new Crash(h)], ['horse', (h) => new HorseRace(h)], ['holdem', (h) => new Holdem(h)],
+    ];
+    for (const [id, f] of make) {
+      const g = f(this.hostFor(id));
+      this.games.set(g.id, g);
+    }
+  }
+
+  /** 게임마다 따로 주는 창구: 칩을 걸고 받을 때 어느 게임인지 기록한다 */
+  private hostFor(game: GameId): GameHost {
+    const activity = (pid: string, kind: 'bet' | 'win', amount: number) => {
+      const m = this.members.get(pid);
+      if (m) this.onActivity(m.accountId, kind, game, amount);
+    };
+    return {
+      broadcast: (msg) => this.broadcast(msg),
+      system: (text) => this.system(text),
+      spend: (pid, amount) => {
+        const ok = this.spend(pid, amount);
+        if (ok) activity(pid, 'bet', amount);
+        return ok;
+      },
+      credit: (pid, amount) => {
+        if (amount <= 0) return;
+        this.credit(pid, amount);
+        activity(pid, 'win', amount);
+      },
+      refund: (pid, amount) => this.credit(pid, amount),
+      sendTo: (pid, msg) => this.sendTo(pid, msg),
+      nameOf: (pid) => this.nameOf(pid),
+      onlineIds: () => this.onlineIds(),
+    };
   }
 
   private gameStates(playerId: string) {
@@ -99,10 +135,10 @@ export class Room implements GameHost {
   }
 
   private info(m: Member): PlayerInfo {
-    return { id: m.id, nickname: m.nickname, chips: m.chips, color: m.color, x: m.x, z: m.z, rotY: m.rotY, look: m.look, phone: m.phone };
+    return { id: m.id, nickname: m.nickname, chips: m.chips, color: m.color, x: m.x, z: m.z, rotY: m.rotY, look: m.look, phone: m.phone, level: m.level };
   }
 
-  join(ws: WebSocket, accountId: number, nickname: string, look: Look): Member | string {
+  join(ws: WebSocket, accountId: number, nickname: string, look: Look, level = 1): Member | string {
     let member = this.byAccount(accountId);
     if (member?.ws) this.leave(member.id, member.ws);
     if (this.size >= this.maxPlayers) return `방이 가득 찼어요 (최대 ${this.maxPlayers}명)`;
@@ -122,6 +158,7 @@ export class Room implements GameHost {
         lastChat: 0,
         look,
         phone: false,
+        level,
       };
       this.members.set(member.id, member);
     }
@@ -129,6 +166,7 @@ export class Room implements GameHost {
     member.ws = ws;
     member.nickname = nickname;
     member.look = look;
+    member.level = level;
     member.phone = false;
     member.chips = this.store.getChips(accountId);
     member.color = COLORS.find((c) => !used.has(c)) ?? COLORS[0];
@@ -251,6 +289,18 @@ export class Room implements GameHost {
   syncChips(accountId: number, chips: number) {
     const m = this.byAccount(accountId);
     if (m) this.showChips(m, chips);
+  }
+
+  refund(playerId: string, amount: number): void {
+    this.credit(playerId, amount);
+  }
+
+  /** 레벨이 올랐을 때 이름표에 보이도록 */
+  setLevel(accountId: number, level: number) {
+    const m = this.byAccount(accountId);
+    if (!m || m.level === level) return;
+    m.level = level;
+    if (m.ws) this.broadcast({ t: 'level', id: m.id, level });
   }
 
   /** 꾸미기·장착이 바뀌었을 때 */

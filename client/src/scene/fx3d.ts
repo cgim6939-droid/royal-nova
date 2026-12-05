@@ -29,7 +29,7 @@ export class WinFx3D {
 
   constructor(private scene: THREE.Scene) {
     const coinGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.008, 18);
-    const coinMat = new THREE.MeshPhysicalMaterial({ color: '#f2c94c', metalness: 1, roughness: 0.22, clearcoat: 1, emissive: '#8a5a00', emissiveIntensity: 0.9 });
+    const coinMat = new THREE.MeshPhysicalMaterial({ color: '#f2c94c', metalness: 1, roughness: 0.22, clearcoat: 1, emissive: '#6a4400', emissiveIntensity: 0.5 });
     this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, MAX_COINS);
     this.coinMesh.count = 0;
     this.coinMesh.frustumCulled = false;
@@ -46,7 +46,7 @@ export class WinFx3D {
     );
     this.sparkPts.frustumCulled = false;
     scene.add(this.sparkPts);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 1; i++) {
       const l = new THREE.PointLight('#ffffff', 0, 10, 1.6);
       scene.add(l);
       this.lights.push({ l, t: 1, dur: 1, peak: 0 });
@@ -79,7 +79,7 @@ export class WinFx3D {
     this.ring(at, color, 0.2, 1.4 + tier * 0.9, 0.9);
     if (tier >= 1) setTimeout(() => this.ring(at, color, 0.1, 2.2 + tier, 1.1), 180);
     // 섬광
-    this.flash(at.clone().add(new THREE.Vector3(0, 0.8, 0)), color, 8 + tier * 10, 1.2 + tier * 0.4, 6 + tier * 3);
+    this.flash(at.clone().add(new THREE.Vector3(0, 0.8, 0)), color, 2.5 + tier * 2.5, 1 + tier * 0.3, 5 + tier * 2);
     // 빛기둥
     if (tier >= 1) this.pillar(at, color, 1.6 + tier * 0.6, 1.8 + tier * 0.5);
     // 큰 승리: 머리 위 불꽃놀이
@@ -125,11 +125,11 @@ export class WinFx3D {
       const v = new THREE.Vector3().randomDirection().multiplyScalar(1.6 + Math.random() * 0.8);
       this.addSpark(p.clone(), v, c.clone().lerp(new THREE.Color('#fff'), Math.random() * 0.3), 1.1 + Math.random() * 0.5, 2.2, 1.2);
     }
-    this.flash(p, c, 12, 0.5, 10);
+    this.flash(p, c, 3, 0.45, 8);
   }
 
   private ring(at: THREE.Vector3, color: THREE.Color, r0: number, r1: number, dur: number) {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 64), mat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.copy(at).add(new THREE.Vector3(0, 0.02, 0));
@@ -141,7 +141,7 @@ export class WinFx3D {
       step: (k) => {
         const e = 1 - Math.pow(1 - k, 3);
         ring.scale.setScalar(r0 + (r1 - r0) * e);
-        mat.opacity = 0.9 * (1 - k);
+        mat.opacity = 0.5 * (1 - k);
       },
     });
   }
@@ -156,7 +156,7 @@ export class WinFx3D {
       cols.set([color.r * f, color.g * f, color.b * f], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(at);
     this.scene.add(mesh);
@@ -167,7 +167,7 @@ export class WinFx3D {
       step: (k) => {
         mesh.scale.set(1 - k * 0.5, Math.min(1, k * 6), 1 - k * 0.5);
         mesh.rotation.y += 0.05;
-        mat.opacity = 0.38 * (1 - k);
+        mat.opacity = 0.2 * (1 - k);
       },
     });
   }
@@ -232,7 +232,7 @@ export class WinFx3D {
       s.p.addScaledVector(s.v, dt);
       const f = 1 - s.life / s.max;
       this.sparkPos.set([s.p.x, s.p.y, s.p.z], k * 3);
-      this.sparkCol.set([s.color.r * f * 2, s.color.g * f * 2, s.color.b * f * 2], k * 3);
+      this.sparkCol.set([s.color.r * f * 1.1, s.color.g * f * 1.1, s.color.b * f * 1.1], k * 3);
       k++;
     }
     const g = this.sparkPts.geometry;

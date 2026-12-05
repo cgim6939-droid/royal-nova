@@ -1,6 +1,7 @@
 // 클라이언트 ↔ 서버 메시지 형식 (JSON over WebSocket)
 
 import type { DiceFrame } from './dice';
+import type { ProgressEvent, ProgressInfo } from './progress.ts';
 import type { SicBoBet } from './sicbo';
 import type { Appearance, Look, Slot } from './look';
 import type { GameId } from './world';
@@ -19,6 +20,7 @@ export interface PlayerInfo {
   rotY: number;
   look: Look;
   phone: boolean;
+  level: number;
 }
 
 export interface AccountInfo {
@@ -33,6 +35,8 @@ export interface AccountInfo {
   income: number;
   /** 다음 수익까지 남은 ms */
   nextIncomeIn: number;
+  /** 레벨·출석·미션 */
+  progress: ProgressInfo;
 }
 
 /** 랭킹 한 줄 */
@@ -102,6 +106,8 @@ export type ClientMsg =
   | { t: 'auth:login'; username: string; password: string }
   | { t: 'auth:resume'; token: string }
   | { t: 'auth:logout' }
+  | { t: 'daily:claim' }
+  | { t: 'mission:claim'; i: number }
   // 로비
   | { t: 'lobby:create'; options: CreateRoomOptions }
   /** rejoin: 끊겼다가 다시 들어올 때. 서버 재시작으로 방이 없어졌으면 같은 코드로 다시 만든다 */
@@ -149,6 +155,8 @@ export type ServerMsg =
   | { t: 'playerLeft'; id: string }
   | { t: 'moved'; id: string; x: number; z: number; rotY: number; moving: boolean }
   | { t: 'chips'; id: string; chips: number }
+  | { t: 'progress'; p: ProgressInfo; events?: ProgressEvent[] }
+  | { t: 'level'; id: string; level: number }
   | { t: 'chat'; id: string; nickname: string; text: string }
   | { t: 'system'; text: string }
   | { t: 'react'; id: string; emoji: string }

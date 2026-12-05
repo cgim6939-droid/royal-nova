@@ -11,6 +11,7 @@ import { INCOME_TICK_MS, incomePerTick } from '../../shared/economy.ts';
 import { SLOTS } from '../../shared/items.ts';
 import { AccountStore, type Account } from './db.ts';
 import { Room } from './room.ts';
+import { Progress } from './progress.ts';
 import { initPhysics } from './physics/dice.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 O/0, I/1 제외
@@ -54,9 +55,31 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     const p = store.profile(a.id);
     return {
       username: p.username, nickname: p.nickname, chips: p.chips, look: p.look, inventory: p.inventory,
-      businesses: p.businesses, income: incomePerTick(p.businesses), nextIncomeIn: nextIncomeIn(),
+      businesses: p.businesses, income: incomePerTick(p.businesses), nextIncomeIn: nextIncomeIn(), progress: progress.info(a.id),
     };
   };
+  // 성장: 레벨업·미션 완료 등은 바로 알리고, 경험치 막대 같은 잔잔한 변화는 1초에 한 번만 보낸다
+  const dirty = new Set<number>();
+  const progress = new Progress(store, (accountId, events, chipsChanged) => {
+    const c = online.get(accountId);
+    if (!c?.account) return;
+    if (events.some((e) => e.kind === 'levelup')) {
+      const level = progress.level(accountId);
+      for (const r of rooms.values()) r.setLevel(accountId, level);
+    }
+    if (chipsChanged) refresh(c);
+    if (events.length) {
+      send(c, { t: 'progress', p: progress.info(accountId), events });
+      dirty.delete(accountId);
+    } else dirty.add(accountId);
+  });
+  const progressTimer = setInterval(() => {
+    for (const id of dirty) {
+      const c = online.get(id);
+      if (c?.account) send(c, { t: 'progress', p: progress.info(id) });
+    }
+    dirty.clear();
+  }, 1000);
   /** 칩이나 프로필이 바뀌면 본인에게 새 프로필을, 방에는 칩·외형을 알린다 */
   const refresh = (c: Conn, lookChanged = false) => {
     if (!c.account) return;
@@ -105,7 +128,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
   }
 
   function enterRoom(c: Conn, room: Room) {
-    const result = room.join(c.ws, c.account!.id, c.account!.nickname, store.profile(c.account!.id).look);
+    const result = room.join(c.ws, c.account!.id, c.account!.nickname, store.profile(c.account!.id).look, progress.level(c.account!.id));
     if (typeof result === 'string') {
       send(c, { t: 'lobby:error', message: result });
       cleanup(room);
@@ -139,7 +162,9 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
   }
 
   function createRoom(c: Conn, name: string, maxPlayers: number, password: string, code?: string): Room {
-    const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store);
+    const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store, (accountId, kind, game, amount) =>
+      kind === 'bet' ? progress.onBet(accountId, game, amount) : progress.onWin(accountId, game, amount),
+    );
     rooms.set(room.code, room);
     return room;
   }
@@ -203,7 +228,16 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         if (!fail(store.equip(c.account.id, msg.slot, msg.item === null ? null : String(msg.item)))) refresh(c, true);
         return;
       case 'biz:buy':
-        if (!fail(store.buyBusiness(c.account.id, String(msg.id)))) refresh(c);
+        if (!fail(store.buyBusiness(c.account.id, String(msg.id)))) {
+          refresh(c);
+          progress.onBusiness(c.account.id);
+        }
+        return;
+      case 'daily:claim':
+        fail(progress.claimDaily(c.account.id));
+        return;
+      case 'mission:claim':
+        fail(progress.claimMission(c.account.id, Math.floor(Number(msg.i))));
         return;
     }
 
@@ -360,6 +394,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     close: () =>
       new Promise((r) => {
         clearInterval(incomeTimer);
+        clearInterval(progressTimer);
         for (const room of rooms.values()) room.dispose();
         for (const c of conns) c.ws.terminate();
         wss.close();

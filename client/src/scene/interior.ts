@@ -205,6 +205,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
     fig.root.position.set(p.x, 0, p.z);
     fig.root.rotation.y = p.rotY;
     fig.root.userData.dynamic = true;
+    fig.root.traverse((o) => (o.userData.noShadow = true)); // 딜러는 테이블 뒤라 그림자가 거의 안 보임 → 그림자 계산 생략
     root.add(fig.root);
     people.push(fig);
     if (spot.game !== 'sicbo') chipStacks(root, spot);
@@ -214,8 +215,11 @@ export function buildInterior(scene: THREE.Scene): Interior {
   bartender.root.position.set(-23.2, 0, 0);
   bartender.root.rotation.y = -Math.PI / 2;
   bartender.root.userData.dynamic = true;
+  bartender.root.traverse((o) => (o.userData.noShadow = true));
   root.add(bartender.root);
   people.push(bartender);
+
+  const ambience = buildAmbience(root);
 
   root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
@@ -230,6 +234,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
   let emoteTimer = 3;
   return {
     update(dt, t) {
+      ambience(dt, t);
       for (const f of people) f.update(dt, 0);
       // 가끔 딜러가 박수/손 흔들기
       emoteTimer -= dt;
@@ -239,6 +244,77 @@ export function buildInterior(scene: THREE.Scene): Interior {
       }
       void t;
     },
+  };
+}
+
+// ───────── 분위기: 테이블 위 빛줄기 + 떠다니는 금빛 먼지 ─────────
+
+function buildAmbience(root: THREE.Group): (dt: number, t: number) => void {
+  const top = HALL.height - 0.2;
+  // 빛줄기: 위는 밝고 아래로 갈수록 사라지는 원뿔 (정점 색 + 더하기 합성)
+  const cones: THREE.Mesh[] = [];
+  for (const spot of TABLES) {
+    const bottomR = Math.min(2.2, Math.max(spot.w, spot.d) * 0.55);
+    const h = top - 0.9;
+    const geo = new THREE.CylinderGeometry(0.22, bottomR, h, 28, 6, true);
+    geo.translate(0, -h / 2, 0);
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const c = new THREE.Color(spot.game === 'crash' || spot.game === 'horse' ? '#9fd8ff' : '#ffd9a0');
+    for (let i = 0; i < pos.count; i++) {
+      // 위(0)일수록 밝게. 맨 아래에서 반올림 오차로 음수가 되면 pow가 NaN → 블룸이 화면 전체를 까맣게 만든다
+      const k = Math.pow(Math.max(0, 1 + pos.getY(i) / h), 1.6) * 0.08 + 0.008;
+      cols.set([c.r * k, c.g * k, c.b * k], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const cone = new THREE.Mesh(geo, mat);
+    cone.position.set(spot.x, top, spot.z);
+    cone.userData.noShadow = true;
+    cone.userData.dynamic = true; // 합치지 않기 (투명)
+    cone.renderOrder = 2;
+    root.add(cone);
+    cones.push(cone);
+  }
+
+  // 금빛 먼지: 천천히 떠오르며 살랑살랑
+  const N = 420;
+  const base = new Float32Array(N * 3);
+  const pos = new Float32Array(N * 3);
+  const seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    base[i * 3] = HALL.minX + 1 + Math.random() * (HALL.maxX - HALL.minX - 2);
+    base[i * 3 + 1] = Math.random() * top;
+    base[i * 3 + 2] = HALL.minZ + 1 + Math.random() * (HALL.maxZ - HALL.minZ - 2);
+    seed[i] = Math.random() * 100;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const dust = new THREE.Points(
+    g,
+    new THREE.PointsMaterial({ color: new THREE.Color('#ffd98a').multiplyScalar(1.0), size: 0.045, map: glowTexture(), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+  );
+  dust.frustumCulled = false;
+  dust.userData.dynamic = true;
+  root.add(dust);
+
+  let acc = 0;
+  return (dt, t) => {
+    // 30fps로만 갱신해도 충분 (느린 움직임)
+    acc += dt;
+    if (acc < 1 / 30) return;
+    acc = 0;
+    for (let i = 0; i < N; i++) {
+      const s = seed[i];
+      let y = (base[i * 3 + 1] + t * (0.08 + (s % 1) * 0.1)) % top;
+      if (y < 0) y += top;
+      pos[i * 3] = base[i * 3] + Math.sin(t * 0.3 + s) * 0.5;
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * 0.25 + s * 1.3) * 0.5;
+    }
+    g.attributes.position.needsUpdate = true;
+    // 빛줄기가 아주 살짝 숨 쉬듯
+    for (let i = 0; i < cones.length; i++) cones[i].scale.setScalar(1 + Math.sin(t * 0.7 + i) * 0.03);
   };
 }
 

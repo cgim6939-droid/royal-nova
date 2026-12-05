@@ -20,13 +20,21 @@ export class Avatar {
   /** 받은 위치 기록: 조금 늦게(INTERP_MS) 재생하면서 두 기록 사이를 이어 그린다 → 끊김 없이 일정한 속도 */
   private snaps: { t: number; x: number; z: number; rotY: number }[] = [];
 
-  constructor(name: string, look: Look, isMe: boolean) {
+  private lvTag: HTMLElement;
+  private nameText: HTMLElement;
+
+  constructor(name: string, look: Look, isMe: boolean, level = 1) {
     this.figure = new Figure(look);
     this.root.add(this.figure.root);
 
     const tag = document.createElement('div');
     tag.className = 'nametag' + (isMe ? ' me' : '');
-    tag.textContent = name;
+    this.lvTag = document.createElement('i');
+    this.lvTag.className = 'lv';
+    this.nameText = document.createElement('span');
+    this.nameText.textContent = name;
+    tag.append(this.lvTag, this.nameText);
+    this.setLevel(level);
     this.label = tag;
     const wrap = document.createElement('div');
     wrap.className = 'tagwrap';
@@ -43,7 +51,12 @@ export class Avatar {
   }
 
   setName(name: string) {
-    this.label.textContent = name;
+    this.nameText.textContent = name;
+  }
+
+  setLevel(level: number) {
+    this.lvTag.textContent = `Lv.${level}`;
+    this.lvTag.dataset.tier = String(level >= 50 ? 4 : level >= 20 ? 3 : level >= 10 ? 2 : level >= 5 ? 1 : 0);
   }
 
   setLook(look: Look) {

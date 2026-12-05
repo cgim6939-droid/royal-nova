@@ -76,6 +76,10 @@ export class AccountStore {
     add('inventory', "TEXT NOT NULL DEFAULT '[]'");
     add('businesses', "TEXT NOT NULL DEFAULT '{}'");
     add('last_seen', 'INTEGER NOT NULL DEFAULT 0');
+    // 성장: 경험치, 출석, 일일 미션
+    add('xp', 'INTEGER NOT NULL DEFAULT 0');
+    add('daily', "TEXT NOT NULL DEFAULT '{}'");
+    add('missions', "TEXT NOT NULL DEFAULT '{}'");
   }
 
   private get(id: number): Account {
@@ -253,6 +257,17 @@ export class AccountStore {
     const amount = offlineIncome((safeJson(row.businesses) ?? {}) as Record<string, number>, now - row.last_seen);
     if (amount > 0) this.credit(accountId, amount);
     return amount;
+  }
+
+  // ───────── 성장 ─────────
+
+  getProgress(accountId: number): { xp: number; daily: unknown; missions: unknown } {
+    const r = this.db.prepare('SELECT xp, daily, missions FROM accounts WHERE id = ?').get(accountId) as { xp: number; daily: string; missions: string } | undefined;
+    return { xp: r?.xp ?? 0, daily: safeJson(r?.daily ?? ''), missions: safeJson(r?.missions ?? '') };
+  }
+
+  setProgress(accountId: number, p: { xp: number; daily: unknown; missions: unknown }) {
+    this.db.prepare('UPDATE accounts SET xp = ?, daily = ?, missions = ? WHERE id = ?').run(Math.floor(p.xp), JSON.stringify(p.daily ?? {}), JSON.stringify(p.missions ?? {}), accountId);
   }
 
   /** 마지막으로 접속해 있던 시각 (오프라인 수익 계산용) */

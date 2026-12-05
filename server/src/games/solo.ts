@@ -154,13 +154,13 @@ export class Mines extends SoloGame<MinesInner> {
   }
   dispose() {
     // 진행 중이던 판은 원금만 돌려준다
-    for (const [pid, s] of this.states) if (s.active) this.host.credit(pid, s.bet);
+    for (const [pid, s] of this.states) if (s.active) this.host.refund(pid, s.bet);
   }
   leave(pid: string) {
     const s = this.states.get(pid);
     if (s?.active && s.revealed.length > 0) this.cashout(pid, s);
     else if (s?.active) {
-      this.host.credit(pid, s.bet);
+      this.host.refund(pid, s.bet);
       s.active = false;
     }
   }
@@ -262,7 +262,7 @@ export class Hilo extends SoloGame<HiloState> {
     const s = this.states.get(pid);
     if (!s?.active) return;
     if (s.multiplier > 1) this.host.credit(pid, Math.floor(s.bet * s.multiplier));
-    else this.host.credit(pid, s.bet);
+    else this.host.refund(pid, s.bet);
     s.active = false;
   }
   dispose() {

@@ -64,7 +64,7 @@ export class SicBoTable {
     if (mine.length === 0) return null;
     const refund = mine.reduce((s, b) => s + b.bet.amount, 0);
     this.bets = this.bets.filter((b) => b.playerId !== playerId);
-    this.host.credit(playerId, refund);
+    this.host.refund(playerId, refund);
     if (this.bets.length === 0) {
       this.autoThrowAt = null;
       this.cancelTimer();
@@ -135,7 +135,7 @@ export class SicBoTable {
   /** 방이 닫힐 때: 아직 안 굴린 베팅은 돌려준다 */
   dispose() {
     this.cancelTimer();
-    for (const { playerId, bet } of this.bets) this.host.credit(playerId, bet.amount);
+    for (const { playerId, bet } of this.bets) this.host.refund(playerId, bet.amount);
     this.bets = [];
   }
 }

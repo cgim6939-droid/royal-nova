@@ -39,6 +39,7 @@
           <div class="brand"><span class="crown">♛</span><span class="brand-text">ROYAL NOVA</span></div>
           <div class="top-right-info">
             <span class="online-pill" id="menu-online"><i></i><b>0</b><span class="ol-text">명 접속 중</span></span>
+            <button id="menu-help" class="small ghost">❓ 도움말</button>
             <button id="logout" class="small ghost">로그아웃</button>
           </div>
         </header>
@@ -65,6 +66,8 @@
                 </div>
               </div>
             </div>
+
+            <div class="card prog-card" id="menu-progress"></div>
 
             <div class="menu-actions">
               <button id="open-create" class="primary big-btn shine"><span>＋</span><div><b>방 만들기</b><small>친구 초대하고 같이 놀기</small></div></button>
@@ -148,6 +151,7 @@
     <div id="hud" class="hidden">
       <div class="top-left card">
         <div class="me"><span id="me-name"></span></div>
+        <div class="hud-lv" id="hud-lv"><b id="hud-lv-n">Lv.1</b><div class="xpbar"><i id="hud-xp"></i></div></div>
         <div class="chips"><span class="chip-icon"></span><span id="me-chips">0</span></div>
         <button id="refill" class="small hidden">칩 리필</button>
         <div class="room-name" id="room-name"></div>
@@ -175,10 +179,12 @@
         <button id="act-phone" title="폰 (P)"><i>📱</i><span>폰</span><kbd>P</kbd></button>
         <button id="act-bag" title="가방 (I)"><i>🎒</i><span>가방</span><kbd>I</kbd></button>
         <button id="act-style" title="꾸미기"><i>👔</i><span>꾸미기</span></button>
+        <button id="act-mission" title="미션·출석 (M)"><i>📋</i><span>미션</span><kbd>M</kbd><em class="badge hidden" id="mission-dot"></em></button>
+        <button id="act-help" title="도움말·설정 (H)"><i>❓</i><span>도움말</span><kbd>H</kbd></button>
       </div>
       <div id="income-pop" class="income-pop"></div>
       <div id="joystick" class="joystick hidden"><div class="knob"></div></div>
-      <div class="help" id="help">WASD 이동 · Shift 달리기 · 드래그 시점 · 휠 확대 · E 게임 · P 폰 · I 가방</div>
+      <div class="help" id="help">WASD 이동 · Shift 달리기 · 드래그 시점 · 휠 확대 · E 게임 · P 폰 · I 가방 · M 미션 · H 도움말</div>
     </div>
 
     <!-- 식보 패널 -->
@@ -220,6 +226,14 @@
         <h3 id="gift-title">칩 선물</h3>
         <input id="gift-amount" type="number" min="1" step="1" placeholder="보낼 칩" />
         <div class="row"><button id="gift-cancel" class="ghost">취소</button><button id="gift-send" class="primary">보내기</button></div>
+      </div>
+    </div>
+
+    <!-- 성장 (레벨·출석·미션) -->
+    <div id="prog-modal" class="screen hidden">
+      <div class="card modal prog-modal">
+        <header><h3>⭐ 성장</h3><button id="prog-close" class="small ghost">닫기</button></header>
+        <div id="prog-body" class="prog-card"></div>
       </div>
     </div>
 

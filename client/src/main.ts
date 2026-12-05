@@ -4,6 +4,8 @@ import type { AccountInfo, RoomSummary, ServerMsg } from '../../shared/protocol.
 import { MAX_PLAYERS } from '../../shared/protocol.ts';
 import { Net } from './net.ts';
 import { startGame } from './game.ts';
+import { bindProgress, playProgressEvents, progressHtml } from './ui/progressUi.ts';
+import { openTutorial } from './ui/tutorial.ts';
 import { profile } from './ui/profile.ts';
 import { preview } from './ui/preview.ts';
 import { Phone } from './ui/phone.ts';
@@ -88,6 +90,14 @@ async function main() {
     account = a;
     if (!inGame) renderMe();
   });
+  const menuProg = $('menu-progress');
+  bindProgress(menuProg, (m) => net.send(m));
+  profile.onProgress((p, events) => {
+    if (inGame) return;
+    menuProg.innerHTML = progressHtml(p);
+    playProgressEvents(events, (t, k) => flash(t, k === 'bad'));
+  });
+  $('menu-help').onclick = () => openTutorial();
   profile.onIncome((amount, offline) => {
     if (!inGame && offline) flash(`💤 자리 비운 동안 사업으로 ${amount.toLocaleString()}칩 벌었어요`, false);
   });

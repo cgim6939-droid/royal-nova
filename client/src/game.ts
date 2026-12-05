@@ -1,4 +1,6 @@
 import { celebrate, onWin, reactToToast } from './ui/fx.ts';
+import { bindProgress, claimable, playProgressEvents, progressHtml } from './ui/progressUi.ts';
+import { openTutorial, tutorialSeen } from './ui/tutorial.ts';
 import { WinFx3D } from './scene/fx3d.ts';
 import { setLoading } from './ui/loading.ts';
 import * as THREE from 'three';
@@ -7,6 +9,7 @@ import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot } from '../../sh
 import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
 import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
+import { AutoQuality, loadPref, savePref, type QualityLevel, type QualityPref } from './scene/quality.ts';
 import { ClientPhysics } from './scene/physics.ts';
 import { CameraRig } from './scene/camera.ts';
 import { Avatar, lerpAngle } from './scene/avatar.ts';
@@ -35,7 +38,16 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   const container = $('app');
   setLoading(0.55, '카지노 짓는 중… 🏗️');
-  const world = await createWorld(container);
+  // 화질: 저장된 값, 없으면 자동 (PC는 높음, 폰은 보통에서 시작)
+  let gfxPref = loadPref();
+  const levelOf = (p: QualityPref): QualityLevel => (p === 'high' ? 0 : p === 'medium' ? 1 : p === 'low' ? 2 : isMobile ? 1 : 0);
+  const world = await createWorld(container, levelOf(gfxPref));
+  const autoQ = new AutoQuality(levelOf(gfxPref), (l) => world.setQuality(l));
+  const setGraphics = (p: QualityPref) => {
+    gfxPref = p;
+    savePref(p);
+    if (p !== 'auto') world.setQuality((autoQ.level = levelOf(p)));
+  };
   setLoading(0.85, '딜러 부르는 중… 🤵');
   const physics = new ClientPhysics();
   const meInfo = welcome.players.find((p) => p.id === welcome.you)!;
@@ -53,7 +65,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const players = new Map<string, { info: PlayerInfo; avatar: Avatar }>();
   const addPlayer = (p: PlayerInfo) => {
     players.get(p.id)?.avatar.dispose();
-    const avatar = new Avatar(p.nickname, p.look, p.id === welcome.you);
+    const avatar = new Avatar(p.nickname, p.look, p.id === welcome.you, p.level ?? 1);
     avatar.setPhone(p.phone);
     avatar.root.position.set(p.x, 0, p.z);
     avatar.root.rotation.y = p.rotY;
@@ -181,6 +193,63 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   $('act-phone').onclick = () => phone.toggle('home');
   $('act-bag').onclick = () => phone.toggle('bag');
   $('act-style').onclick = () => phone.toggle('style');
+  // ───────── 성장 (레벨·출석·미션) ─────────
+  const progModal = $('prog-modal');
+  const progBody = $('prog-body');
+  bindProgress(progBody, (m) => net.send(m));
+  const openProg = (open = progModal.classList.contains('hidden')) => {
+    progModal.classList.toggle('hidden', !open);
+    $('act-mission').classList.toggle('on', open);
+    if (open) input.releaseAll();
+  };
+  $('act-mission').onclick = () => openProg();
+  $('prog-close').onclick = () => openProg(false);
+  progModal.addEventListener('click', (e) => e.target === progModal && openProg(false));
+  profile.onProgress((p, events) => {
+    progBody.innerHTML = progressHtml(p);
+    const lv = $('hud-lv-n');
+    lv.textContent = `Lv.${p.level} ${p.title.name}`;
+    lv.style.color = p.title.color;
+    $('hud-xp').style.width = `${Math.min(100, (p.cur / p.need) * 100)}%`;
+    const n = claimable(p);
+    const dot = $('mission-dot');
+    dot.textContent = String(n);
+    dot.classList.toggle('hidden', n === 0);
+    playProgressEvents(events, (t, k) => hud.toast(t, k), () => {
+      winFx.burst(me.avatar.root.position.clone().setY(0.02), 2);
+      net.send({ t: 'react', emoji: '🎉' });
+    });
+  });
+
+  // ───────── 도움말 · 화질 ─────────
+  const GFX: [QualityPref, string][] = [['auto', '자동'], ['high', '높음'], ['medium', '보통'], ['low', '낮음']];
+  const openHelp = () => {
+    input.releaseAll();
+    openTutorial({
+      settings: {
+        html: `<div class="gfx-row"><span>🖥️ 화질</span>${GFX.map(([k, n]) => `<button class="small ${k === gfxPref ? 'on' : ''}" data-gfx="${k}">${n}</button>`).join('')}</div>
+          <small class="gfx-note">렉이 걸리면 <b>낮음</b>을 골라 보세요. <b>자동</b>은 프레임을 보고 알아서 바꿔요.</small>`,
+        bind: (root) => {
+          for (const b of root.querySelectorAll<HTMLButtonElement>('[data-gfx]')) {
+            b.onclick = () => {
+              setGraphics(b.dataset.gfx as QualityPref);
+              for (const x of root.querySelectorAll('[data-gfx]')) x.classList.toggle('on', x === b);
+            };
+          }
+        },
+      },
+    });
+  };
+  $('act-help').onclick = openHelp;
+  if (!tutorialSeen()) setTimeout(openHelp, 900);
+  addEventListener('keydown', (e) => {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || e.repeat) return;
+    if (e.code === 'KeyM') openProg();
+    else if (e.code === 'KeyH') openHelp();
+    else if (e.code === 'Escape' && !progModal.classList.contains('hidden')) openProg(false);
+  });
+
   const pop = $('income-pop');
   profile.onIncome((amount, offline) => {
     const el = document.createElement('div');
@@ -232,6 +301,15 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       case 'phone':
         players.get(msg.id)?.avatar.setPhone(msg.open);
         break;
+      case 'level': {
+        const p = players.get(msg.id);
+        if (p) {
+          p.info.level = msg.level;
+          p.avatar.setLevel(msg.level);
+          if (msg.id !== welcome.you) winFx.burst(p.avatar.root.position.clone().setY(0.02), 1);
+        }
+        break;
+      }
       case 'chat': {
         const p = players.get(msg.id);
         hud.chat(msg.nickname, p?.info.color ?? '#333', msg.text);
@@ -307,7 +385,9 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   world.renderer.setAnimationLoop((now) => {
     timer.update(now);
-    const dt = Math.min(Math.max(timer.getDelta(), 0), 0.1); // 프레임이 떨어져도 너무 느려지지 않게
+    const rawDt = timer.getDelta();
+    const dt = Math.min(Math.max(rawDt, 0), 0.1); // 프레임이 떨어져도 너무 느려지지 않게
+    if (gfxPref === 'auto') autoQ.tick(rawDt);
 
     // 내 아바타 이동: 카메라가 보는 방향 기준
     const mv = hud.typing ? { x: 0, y: 0, run: false } : input.poll();
