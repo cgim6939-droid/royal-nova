@@ -69,7 +69,8 @@ export type ClientMsg =
   | { t: 'auth:logout' }
   // 로비
   | { t: 'lobby:create'; options: CreateRoomOptions }
-  | { t: 'lobby:join'; code: string; password?: string }
+  /** rejoin: 끊겼다가 다시 들어올 때. 서버 재시작으로 방이 없어졌으면 같은 코드로 다시 만든다 */
+  | { t: 'lobby:join'; code: string; password?: string; rejoin?: { name: string; maxPlayers: number } }
   | { t: 'lobby:quick' }
   // 프로필·경제 (로비와 방 어디서나)
   | { t: 'profile:appearance'; appearance: Appearance }

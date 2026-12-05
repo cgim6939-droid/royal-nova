@@ -14,6 +14,10 @@ const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
 
 /** 초대 링크(?room=ABCD)로 들어왔으면 로그인 뒤 그 방으로 바로 들어간다 */
 let inviteCode = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
+/** 끊겼다가 돌아온 경우 (game.ts 가 ?rejoin=1 을 붙인다) */
+const rejoining = new URLSearchParams(location.search).has('rejoin');
+const REJOIN_KEY = 'casino.rejoin';
+const PW_KEY = 'casino.lastpw';
 let account: AccountInfo | null = null;
 let rooms: RoomSummary[] = [];
 let pendingJoin: { code: string; name: string } | null = null;
@@ -22,14 +26,10 @@ let inGame = false;
 main();
 
 async function main() {
-  let net: Net;
-  try {
-    net = await Net.connect();
-  } catch {
-    $('loading-text').textContent = '서버에 연결할 수 없어요. 잠시 뒤 새로고침해 주세요.';
-    $('loading').querySelector('.spinner')?.remove();
-    return;
-  }
+  // 서버가 자고 있으면 깨는 동안 계속 다시 시도한다
+  const net = await Net.connectRetry((tries) => {
+    $('loading-text').textContent = tries < 3 ? '접속 중…' : `서버를 깨우는 중… (처음엔 최대 1분 걸릴 수 있어요)`;
+  });
 
   const phone = new Phone(net);
   const buffered: ServerMsg[] = [];
@@ -38,6 +38,9 @@ async function main() {
     if (profile.handle(msg)) return;
     if (inGame) return; // 게임 화면이 직접 처리
     if (msg.t === 'welcome') {
+      // 끊기면 같은 방(이름·인원·비번)으로 돌아올 수 있게 기억해 둔다
+      sessionStorage.setItem(REJOIN_KEY, JSON.stringify({ code: msg.room.code, name: msg.room.name, maxPlayers: msg.room.maxPlayers, pw: sessionStorage.getItem(PW_KEY) ?? '' }));
+      history.replaceState(null, '', location.pathname);
       inGame = true;
       show('menu', false);
       show('pw-modal', false);
@@ -49,13 +52,23 @@ async function main() {
     }
     handleMenu(net, msg);
   });
-  net.onClose = () => {
+  net.onClose = (reason, code) => {
     if (inGame) return;
     show('auth', false);
     show('menu', false);
     show('loading', false);
-    $('disconnected-text').textContent = '서버와 연결이 끊겼어요';
     show('disconnected', true);
+    if (code === 4000) {
+      $('disconnected-text').textContent = reason;
+      return;
+    }
+    // 메뉴에서 끊기면 다시 붙는 대로 새로고침 (자동 로그인)
+    $('disconnected-text').textContent = '잠깐 끊겼어요. 다시 연결하는 중…';
+    show('disconnected-retry', true);
+    void Net.connectRetry(() => {}).then((n) => {
+      n.close();
+      location.reload();
+    });
   };
 
   setupAuth(net);
@@ -81,7 +94,11 @@ function handleMenu(net: Net, msg: ServerMsg) {
       showMenu();
       if (inviteCode) {
         pendingJoin = { code: inviteCode, name: `${inviteCode} 방` };
-        net.send({ t: 'lobby:join', code: inviteCode });
+        const saved = JSON.parse(sessionStorage.getItem(REJOIN_KEY) ?? 'null') as { code: string; name: string; maxPlayers: number; pw: string } | null;
+        if (rejoining && saved?.code === inviteCode) {
+          sessionStorage.setItem(PW_KEY, saved.pw);
+          net.send({ t: 'lobby:join', code: inviteCode, password: saved.pw || undefined, rejoin: { name: saved.name, maxPlayers: saved.maxPlayers } });
+        } else net.send({ t: 'lobby:join', code: inviteCode });
         inviteCode = null;
       }
       break;
@@ -169,7 +186,10 @@ function setupMenu(net: Net, phone: Phone) {
   phone.onOpenChange = (open) => {
     if (!open && !inGame && account) preview.mount($('hero-stage'), account.look);
   };
-  $('quick-join').onclick = () => net.send({ t: 'lobby:quick' });
+  $('quick-join').onclick = () => {
+    sessionStorage.setItem(PW_KEY, '');
+    net.send({ t: 'lobby:quick' });
+  };
 
   // 방 만들기
   const seg = $('create-max');
@@ -196,6 +216,7 @@ function setupMenu(net: Net, phone: Phone) {
   $('create-cancel').onclick = () => show('create-modal', false);
   $('create-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    sessionStorage.setItem(PW_KEY, $<HTMLInputElement>('create-pw').value);
     net.send({
       t: 'lobby:create',
       options: { name: $<HTMLInputElement>('create-name').value.trim(), maxPlayers, password: $<HTMLInputElement>('create-pw').value },
@@ -210,6 +231,7 @@ function setupMenu(net: Net, phone: Phone) {
   $('pw-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!pendingJoin) return;
+    sessionStorage.setItem(PW_KEY, $<HTMLInputElement>('pw-input').value);
     net.send({ t: 'lobby:join', code: pendingJoin.code, password: $<HTMLInputElement>('pw-input').value });
   });
 
@@ -267,7 +289,10 @@ function renderRooms(net: Net) {
     card.onclick = () => {
       pendingJoin = r;
       if (r.locked) openPassword(r, '');
-      else net.send({ t: 'lobby:join', code: r.code });
+      else {
+        sessionStorage.setItem(PW_KEY, '');
+        net.send({ t: 'lobby:join', code: r.code });
+      }
     };
     list.appendChild(card);
   }

@@ -137,8 +137,8 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     }
   }
 
-  function createRoom(c: Conn, name: string, maxPlayers: number, password: string): Room {
-    const room = new Room(newCode(), name, maxPlayers, password, c.account!.nickname, store);
+  function createRoom(c: Conn, name: string, maxPlayers: number, password: string, code?: string): Room {
+    const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store);
     rooms.set(room.code, room);
     return room;
   }
@@ -217,7 +217,15 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         return enterRoom(c, createRoom(c, name, maxPlayers, password));
       }
       if (msg.t === 'lobby:join') {
-        const room = rooms.get(String(msg.code ?? '').trim().toUpperCase());
+        const code = String(msg.code ?? '').trim().toUpperCase();
+        const room = rooms.get(code);
+        if (!room && msg.rejoin && /^[A-Z0-9]{4,8}$/.test(code)) {
+          // 서버가 재시작돼서 방이 사라졌다: 같은 코드·이름으로 다시 연다 (친구들도 같은 코드로 돌아온다)
+          const name = String(msg.rejoin.name ?? '').trim().slice(0, 20) || `${c.account.nickname}의 카지노`;
+          const max = Math.round(Number(msg.rejoin.maxPlayers));
+          const maxPlayers = Number.isFinite(max) ? Math.min(MAX_PLAYERS, Math.max(2, max)) : MAX_PLAYERS;
+          return enterRoom(c, createRoom(c, name, maxPlayers, String(msg.password ?? '').slice(0, 20), code));
+        }
         if (!room) return send(c, { t: 'lobby:error', message: '방이 없어졌어요' });
         if (!room.checkPassword(msg.password)) {
           return send(c, { t: 'lobby:error', message: msg.password ? '비밀번호가 틀렸어요' : '비밀번호를 입력하세요', needPassword: true });
@@ -295,7 +303,16 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         console.error('메시지 처리 오류', msg.t, e);
       }
     });
+    // 연결 유지: 주기적으로 핑을 보내서 중간 프록시가 조용한 연결을 끊지 않게 하고, 죽은 연결은 정리한다
+    let alive = true;
+    ws.on('pong', () => (alive = true));
+    const pinger = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, 25_000);
     ws.on('close', () => {
+      clearInterval(pinger);
       conns.delete(c);
       leaveRoom(c);
       if (c.account && online.get(c.account.id) === c) {

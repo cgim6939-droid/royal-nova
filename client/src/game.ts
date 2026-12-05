@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot } from '../../shared/world.ts';
 import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
-import type { Net } from './net.ts';
+import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
 import { ClientPhysics } from './scene/physics.ts';
 import { CameraRig } from './scene/camera.ts';
@@ -244,7 +244,16 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   };
   buffered.forEach(handle);
   net.on(handle);
-  net.onClose = (reason) => showDisconnected(reason);
+  net.onClose = (reason, code) => {
+    // 4000: 다른 곳에서 로그인함 → 다시 붙지 않는다
+    if (code === 4000) return showDisconnected(reason);
+    showDisconnected('잠깐 끊겼어요. 다시 연결하는 중…', true);
+    void Net.connectRetry(() => {}).then((n) => {
+      n.close();
+      // 자동 로그인 + 같은 방으로 (방이 없어졌으면 메뉴로)
+      location.href = `${location.pathname}?room=${welcome.room.code}&rejoin=1`;
+    });
+  };
 
   // ───────── 크기 ─────────
   const resize = () => {
@@ -348,7 +357,8 @@ function distanceToTable(t: TableSpot, x: number, z: number): number {
 const round = (n: number) => Math.round(n * 100) / 100;
 
 
-function showDisconnected(reason: string) {
+function showDisconnected(reason: string, retrying = false) {
+  $('disconnected-retry').classList.toggle('hidden', !retrying);
   $('hud').classList.add('hidden');
   $('sicbo-panel').classList.add('hidden');
   $('game-panel').classList.add('hidden');
