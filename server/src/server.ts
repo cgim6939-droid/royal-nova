@@ -2,6 +2,7 @@
 // HTTP로는 빌드된 클라이언트 정적 파일을 제공한다.
 
 import { createServer, type Server } from 'node:http';
+import { backupStatus } from './backup.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -272,7 +273,8 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
   const http: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
     if (url.pathname === '/health') {
-      res.end(JSON.stringify({ ok: true, rooms: rooms.size, online: online.size }));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, rooms: rooms.size, online: online.size, backup: backupStatus }));
       return;
     }
     const dir = opts.staticDir;

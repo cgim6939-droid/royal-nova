@@ -28,11 +28,18 @@ async function upstash(cmd: string[], env = process.env): Promise<unknown> {
   return body.result;
 }
 
+/** /health 에 보여 줄 백업 상태 (비밀값 없음) */
+export const backupStatus = { enabled: false, restored: false, lastSavedAt: 0, lastError: '' };
+
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 /** 서버 시작 전에: 백업이 있으면 DB 파일로 복원한다. 반환값: 복원했으면 true */
 export async function restore(file: string, env = process.env): Promise<boolean> {
-  if (!config(env)) return false;
+  if (!config(env)) {
+    console.warn('⚠️ Upstash 환경변수가 없어서 계정이 저장되지 않아요 (재시작하면 초기화)');
+    return false;
+  }
+  backupStatus.enabled = true;
   // 실패하면 빈 DB로 켜져서 다음 백업이 기존 데이터를 덮어쓸 수 있으므로, 몇 번 다시 시도하고 그래도 안 되면 멈춘다
   for (let i = 0; ; i++) {
     try {
@@ -43,6 +50,7 @@ export async function restore(file: string, env = process.env): Promise<boolean>
       }
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, Buffer.from(data, 'base64'));
+      backupStatus.restored = true;
       console.log(`💾 백업에서 DB 복원 (${Math.round(data.length / 1024)}KB)`);
       return true;
     } catch (e) {
@@ -69,9 +77,12 @@ export function startBackup(file: string, opts: { everyMs?: number; env?: NodeJS
         if (h === last) return false;
         await upstash(['SET', KEY, buf.toString('base64')], env);
         last = h;
+        backupStatus.lastSavedAt = Date.now();
+        backupStatus.lastError = '';
         return true;
       } catch (e) {
         console.error('💾 백업 실패:', (e as Error).message);
+        backupStatus.lastError = (e as Error).message.slice(0, 120);
         return false;
       } finally {
         busy = null;
@@ -80,7 +91,7 @@ export function startBackup(file: string, opts: { everyMs?: number; env?: NodeJS
     return busy;
   };
 
-  const timer = setInterval(() => void flush(), opts.everyMs ?? 30_000);
+  const timer = setInterval(() => void flush(), opts.everyMs ?? 15_000);
   let exiting = false;
   const onSignal = async () => {
     if (exiting) return;
