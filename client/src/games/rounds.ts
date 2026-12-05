@@ -1,10 +1,10 @@
-// 방 사람 모두가 함께 거는 게임 화면: 룰렛, 바카라, 크랩스, 크래시, 경마
+// 방 사람 모두가 함께 거는 게임 화면: 룰렛, 바카라, 크랩스, 크래시, 경마, 머니 휠
 
 import * as THREE from 'three';
 import { baccaratTotal, type Card } from '../../../shared/cards.ts';
 import { DIE_SIZE, type DiceFrame } from '../../../shared/dice.ts';
 import {
-  BACCARAT_PAY, CRAPS_LABEL, CRAPS_ODDS, HORSES, RACE_LENGTH, REDS, WHEEL_ORDER, crashMultiplier, rouletteLabel, rouletteWins,
+  BACCARAT_PAY, CRAPS_LABEL, WHEEL_KINDS, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS, type WheelKind, CRAPS_ODDS, HORSES, RACE_LENGTH, REDS, WHEEL_ORDER, crashMultiplier, rouletteLabel, rouletteWins,
   type BaccaratSide, type CrapsBetType, type RouletteBet, type RouletteBetType,
 } from '../../../shared/games.ts';
 import { sfx } from '../ui/sound.ts';
@@ -988,4 +988,114 @@ function makeHorse(color: string): THREE.Group {
   }
   g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
   return g;
+}
+
+// ───────── 머니 휠 ─────────
+
+interface WheelResult { index: number; kind: WheelKind }
+const WSTEP = (Math.PI * 2) / WHEEL_N;
+
+export class WheelGame extends RoundGame<{ kind: WheelKind; amount: number }> {
+  readonly id = 'wheel' as const;
+  readonly title = '머니 휠';
+  readonly sub = '멈출 칸의 배수를 맞혀요';
+  protected goLabel = '🎡 지금 돌리기';
+  view = { dist: 1.55, lift: 0.85 };
+  private amt = new AmountPicker('wheel', () => this.render(), 50);
+  private bets!: HTMLElement;
+  private hist!: HTMLElement;
+  private wheel: THREE.Object3D | null;
+  private pointer: THREE.Object3D | null;
+  private angle = 0;
+  private spin: { t: number; T: number; from: number; to: number } | null = null;
+  private lastPeg = 0;
+  private lastBet = 0;
+
+  constructor(ctx: GameCtx) {
+    super(ctx);
+    this.wheel = ctx.table.getObjectByName('mwheel') ?? null;
+    this.pointer = ctx.table.getObjectByName('mwheel-pointer') ?? null;
+  }
+
+  protected build() {
+    this.hist = h('div', 'history wh-hist');
+    this.bets = h('div', 'bet-grid wh-grid');
+    for (const k of WHEEL_KINDS) {
+      const b = h('button', `bet wh wh-${k.id}`);
+      b.dataset.kind = k.id;
+      b.style.setProperty('--wc', k.color);
+      b.onclick = () => this.bet({ kind: k.id }, this.amt.value);
+      const chance = ((k.count / WHEEL_N) * 100).toFixed(k.count < 4 ? 1 : 0);
+      b.innerHTML = `<span class="name"><i class="wh-dot"></i>${k.name}</span><span class="odds">${k.count}칸 · ${chance}%</span>`;
+      this.bets.appendChild(b);
+    }
+    this.frame(this.hist, this.amt.el, this.bets);
+  }
+
+  protected onEvent(e: unknown) {
+    const ev = e as { kind: 'spin'; index: number; ms: number } | { kind: 'settle'; payouts: Record<string, number> } | undefined;
+    if (ev?.kind === 'spin') {
+      this.lastBet = this.myTotal();
+      this.holding = true;
+      // 칸 안에서 살짝 비껴 멈추게 (보기만 그렇고 결과는 서버가 정한 칸)
+      const target = ev.index * WSTEP + (Math.random() - 0.5) * WSTEP * 0.6;
+      const cur = ((this.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      let d = target - cur;
+      if (d < 0) d += Math.PI * 2;
+      this.spin = { t: 0, T: ev.ms / 1000, from: this.angle, to: this.angle + d + Math.PI * 2 * 5 };
+      setTimeout(() => this.release(), ev.ms + 200);
+    }
+    if (ev?.kind === 'settle') {
+      const won = ev.payouts[this.me] ?? 0;
+      const r = this.s?.last as WheelResult;
+      const k = WHEEL_KIND_BY_ID[r.kind];
+      if (won > 0) {
+        this.ctx.toast(`🎡 ${k.name} 당첨! +${fmt(won)}칩`, 'big');
+        sfx.win(won / Math.max(1, this.lastBet));
+      } else if (this.lastBet > 0) {
+        this.ctx.toast(`${k.name} 칸 · 아쉬워요`, 'bad');
+        sfx.lose();
+      }
+      this.lastBet = 0;
+    }
+  }
+
+  update(dt: number) {
+    super.update(dt);
+    const sp = this.spin;
+    if (sp) {
+      sp.t = Math.min(sp.T, sp.t + dt);
+      const k = sp.t / sp.T;
+      const e = 1 - Math.pow(1 - k, 4);
+      this.angle = sp.from + (sp.to - sp.from) * e;
+      if (k >= 1) this.spin = null;
+      // 못이 화살표를 지날 때마다 딸깍
+      const peg = Math.floor(this.angle / WSTEP + 0.5);
+      if (peg !== this.lastPeg) {
+        this.lastPeg = peg;
+        if (this.open) sfx.chip();
+        if (this.pointer) this.pointer.rotation.z = Math.PI - 0.35;
+      }
+    }
+    if (this.pointer) this.pointer.rotation.z += (Math.PI - this.pointer.rotation.z) * Math.min(1, dt * 14);
+    if (this.wheel) this.wheel.rotation.z = this.angle;
+  }
+
+  protected render() {
+    if (!this.bets || !this.s) return;
+    const s = this.s;
+    const r = s.phase === 'result' ? (s.last as WheelResult) : null;
+    for (const el of this.bets.querySelectorAll<HTMLButtonElement>('.wh')) {
+      const kind = el.dataset.kind as WheelKind;
+      el.querySelector('.stake')?.remove();
+      el.querySelector('.others')?.remove();
+      el.insertAdjacentHTML('beforeend', this.stake((b) => b.kind === kind) + this.othersDots((b) => b.kind === kind));
+      el.classList.toggle('win', r?.kind === kind);
+      el.disabled = s.phase !== 'betting';
+    }
+    this.hist.innerHTML = (s.history as WheelResult[])
+      .map((x) => `<i style="--wc:${WHEEL_KIND_BY_ID[x.kind].color}">${WHEEL_KIND_BY_ID[x.kind].label}</i>`)
+      .join('');
+    this.renderCommon('배수 칸을 골라 거세요 · 여러 칸에 나눠 걸어도 돼요', '🎡 바퀴가 도는 중…', r ? `<b>${WHEEL_KIND_BY_ID[r.kind].name}</b> 칸에 멈췄어요` : '');
+  }
 }

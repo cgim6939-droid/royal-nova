@@ -2,7 +2,7 @@
 // 흐름: 베팅(첫 베팅 후 카운트다운 또는 '시작' 버튼) → 진행(연출) → 결과 → 다시 베팅
 
 import {
-  BACCARAT_PAY, CRASH_RATE, HORSES, RACE_HZ, RACE_LENGTH, ROULETTE_PAY, crapsSettle, crashMultiplier, crashPoint, crashTimeFor,
+  BACCARAT_PAY, CRASH_RATE, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS, type WheelKind, HORSES, RACE_HZ, RACE_LENGTH, ROULETTE_PAY, crapsSettle, crashMultiplier, crashPoint, crashTimeFor,
   dealBaccarat, isBet, rouletteWins, validRouletteBet,
   type BaccaratSide, type CrapsBetType, type RouletteBet,
 } from '../../../shared/games.ts';
@@ -433,5 +433,35 @@ export class HorseRace extends RoundTable<HorseBet> {
   protected onBetting() {
     this.race++;
     this.newCard();
+  }
+}
+
+// ───────── 머니 휠 ─────────
+
+interface WheelBet { kind: WheelKind; amount: number }
+const WHEEL_SPIN_MS = 6_500;
+export class MoneyWheel extends RoundTable<WheelBet> {
+  readonly id = 'wheel' as const;
+  protected betMs = 15_000;
+  protected parse(d: Record<string, unknown>) {
+    const kind = d.kind as WheelKind;
+    const amount = amountOf(d);
+    if (!Object.hasOwn(WHEEL_KIND_BY_ID, kind) || !isBet(amount)) return '잘못된 베팅이에요';
+    return { kind, amount };
+  }
+  protected sameSpot(a: WheelBet, b: WheelBet) {
+    return a.kind === b.kind;
+  }
+  protected run() {
+    const index = rint(WHEEL_N);
+    const kind = WHEEL_SEGMENTS[index];
+    this.publish({ kind: 'spin', index, ms: WHEEL_SPIN_MS });
+    this.schedule(WHEEL_SPIN_MS + 300, () => {
+      const pay: Record<string, number> = {};
+      for (const { playerId, bet } of this.bets) {
+        if (bet.kind === kind) sum(pay, playerId, bet.amount * WHEEL_KIND_BY_ID[kind].mult);
+      }
+      this.finish(pay, { index, kind });
+    });
   }
 }

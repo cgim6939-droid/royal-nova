@@ -2,7 +2,7 @@
 
 export type GameId =
   | 'slots' | 'blackjack' | 'roulette' | 'holdem' | 'baccarat' | 'craps' | 'sicbo'
-  | 'hilo' | 'crash' | 'plinko' | 'keno' | 'horse' | 'mines';
+  | 'hilo' | 'crash' | 'plinko' | 'keno' | 'horse' | 'mines' | 'wheel';
 
 export interface TableSpot {
   game: GameId;
@@ -77,6 +77,7 @@ export const TABLES: TableSpot[] = [
   // 앞줄 (가운데는 입구)
   { game: 'slots', name: '슬롯머신', x: -15, z: 10, rotY: 0, w: 6, d: 1.0, open: true },
   { game: 'plinko', name: '플링코', x: -7, z: 10, rotY: 0, w: 2.0, d: 1.0, open: true },
+  { game: 'wheel', name: '머니 휠', x: 5.2, z: 11, rotY: 0, w: 2.6, d: 0.9, open: true },
   { game: 'horse', name: '경마', x: 13, z: 10, rotY: 0, w: 8, d: 3.0, open: true },
 ];
 

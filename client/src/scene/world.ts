@@ -15,7 +15,7 @@ import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
 import { settingsFor, type QualityLevel } from './quality.ts';
 import { TRAY, TABLE_TOP_Y } from '../../../shared/dice.ts';
-import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS } from '../../../shared/games.ts';
+import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS } from '../../../shared/games.ts';
 
 export const isMobile = matchMedia('(pointer: coarse)').matches;
 
@@ -198,7 +198,7 @@ function addSign(g: THREE.Group, spot: TableSpot) {
   el.className = 'sign' + (spot.open ? ' open' : '');
   el.innerHTML = `${spot.name}<small>${spot.open ? 'E · 플레이' : '곧 오픈'}</small>`;
   const label = new CSS2DObject(el);
-  label.position.set(0, spot.game === 'horse' || spot.game === 'crash' ? 3.6 : 2.5, 0);
+  label.position.set(0, spot.game === 'horse' || spot.game === 'crash' || spot.game === 'wheel' ? 3.3 : 2.5, 0);
   g.add(label);
 }
 
@@ -287,6 +287,8 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       g.add(stand, frame, screen, display);
       return g;
     }
+    case 'wheel':
+      return moneyWheel();
     case 'plinko': {
       const g = new THREE.Group();
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), mat.base);
@@ -378,6 +380,112 @@ function buildTable(spot: TableSpot): THREE.Object3D {
     default:
       return cardTable(spot, felt);
   }
+}
+
+/** 머니 휠 바퀴의 반지름과 중심 높이 (games/rounds.ts 가 돌린다) */
+export const MONEY_WHEEL = { r: 1.0, y: 1.75 };
+
+/** 서 있는 거대한 바퀴: 이름 'mwheel' 인 그룹을 z축으로 돌리면 된다. 칸 i 는 위에서 시계 방향 i칸째. */
+function moneyWheel(): THREE.Group {
+  const g = new THREE.Group();
+  const { r, y } = MONEY_WHEEL;
+  // 받침: 아래 상자 + 양옆 기둥
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.32, 0.8), mat.base);
+  foot.position.y = 0.16;
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.04, 0.84), mat.gold);
+  trim.position.y = 0.32;
+  g.add(foot, trim);
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, y, 0.14), mat.gold);
+    post.position.set(sx * 0.55, y / 2 + 0.15, -0.12);
+    post.rotation.z = sx * 0.28;
+    g.add(post);
+  }
+  // 바퀴 그림 (캔버스)
+  const S = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const c = cv.getContext('2d')!;
+  const cx = S / 2;
+  const R = S / 2 - 4;
+  const step = (Math.PI * 2) / WHEEL_N;
+  WHEEL_SEGMENTS.forEach((id, i) => {
+    const k = WHEEL_KIND_BY_ID[id];
+    const a0 = (i - 0.5) * step - Math.PI / 2;
+    c.beginPath();
+    c.moveTo(cx, cx);
+    c.arc(cx, cx, R, a0, a0 + step);
+    c.closePath();
+    c.fillStyle = k.color;
+    c.fill();
+    c.strokeStyle = 'rgba(40, 24, 0, .55)';
+    c.lineWidth = 3;
+    c.stroke();
+    c.save();
+    c.translate(cx, cx);
+    c.rotate(i * step);
+    c.fillStyle = id === 'x2' ? '#3a2a10' : '#fff';
+    c.font = `900 ${id === 'x60' ? 44 : 40}px Georgia, serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(k.label, 0, -R * 0.84);
+    c.restore();
+  });
+  // 가운데 원판
+  const grad = c.createRadialGradient(cx, cx, 0, cx, cx, R * 0.42);
+  grad.addColorStop(0, '#3a1458');
+  grad.addColorStop(1, '#14061f');
+  c.beginPath();
+  c.arc(cx, cx, R * 0.42, 0, Math.PI * 2);
+  c.fillStyle = grad;
+  c.fill();
+  c.lineWidth = 10;
+  c.strokeStyle = '#d4af37';
+  c.stroke();
+  c.fillStyle = '#ffd166';
+  c.textAlign = 'center';
+  c.font = '900 64px Georgia, serif';
+  c.fillText('MONEY', cx, cx - 30);
+  c.fillText('WHEEL', cx, cx + 50);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const wheel = new THREE.Group();
+  wheel.name = 'mwheel';
+  const face = new THREE.Mesh(
+    new THREE.CircleGeometry(r, 96),
+    new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.22, roughness: 0.45 }),
+  );
+  face.position.z = 0.051;
+  const back = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.1, 96), mat.dark);
+  back.rotation.x = Math.PI / 2;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.045, 12, 96), mat.gold);
+  rim.position.z = 0.03;
+  wheel.add(back, face, rim);
+  // 칸 경계 못
+  const pegGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8);
+  for (let i = 0; i < WHEEL_N; i++) {
+    const a = (i + 0.5) * step;
+    const peg = new THREE.Mesh(pegGeo, mat.gold);
+    peg.rotation.x = Math.PI / 2;
+    peg.position.set(Math.sin(a) * r * 0.97, Math.cos(a) * r * 0.97, 0.08);
+    wheel.add(peg);
+  }
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), mat.gold);
+  hub.position.z = 0.06;
+  wheel.add(hub);
+  wheel.position.set(0, y, 0);
+  g.add(wheel);
+  // 위의 화살표 (고정)
+  const pointer = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 4), new THREE.MeshStandardMaterial({ color: '#ff4f6a', roughness: 0.3, metalness: 0.4 }));
+  pointer.rotation.z = Math.PI;
+  pointer.position.set(0, y + r + 0.06, 0.12);
+  pointer.name = 'mwheel-pointer';
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), mat.gold);
+  cap.position.set(0, y + r + 0.17, 0.12);
+  g.add(pointer, cap);
+  return g;
 }
 
 /** 식보 트레이: 크기가 서버 물리와 똑같아야 해서 Blender 모델이 있어도 항상 코드로 만든다 (shared/dice.ts) */

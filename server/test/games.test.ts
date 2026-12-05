@@ -10,7 +10,8 @@ import {
 import type { ServerMsg } from '../../shared/protocol.ts';
 import type { GameHost } from '../src/room.ts';
 import { Blackjack, Hilo, Keno, Mines, Plinko, Slots } from '../src/games/solo.ts';
-import { Baccarat, Crash, HorseRace, Roulette } from '../src/games/rounds.ts';
+import { Baccarat, Crash, HorseRace, MoneyWheel, Roulette } from '../src/games/rounds.ts';
+import { WHEEL_KINDS, WHEEL_N, WHEEL_SEGMENTS } from '../../shared/games.ts';
 import { Holdem } from '../src/games/holdem.ts';
 import type { HoldemView } from '../../shared/holdem.ts';
 
@@ -226,6 +227,35 @@ test('홀덤: 사람 둘만, 칩 총합이 그대로', () => {
     for (const p of ['a', 'b', 'c']) h.action(p, 'stand', {});
     for (let i = 0; i < 40; i++) mock.timers.tick(500);
     assert.equal(total(), start, '사람끼리만 하면 칩 총합이 같아야 함');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('머니 휠: 칸 구성과 정산', async () => {
+  // 칸 수가 정의와 같고, 배수 × 칸 수가 전체 칸 수를 넘지 않는다 (집이 손해 보지 않음)
+  assert.equal(WHEEL_SEGMENTS.length, WHEEL_N);
+  for (const k of WHEEL_KINDS) {
+    assert.equal(WHEEL_SEGMENTS.filter((x) => x === k.id).length, k.count);
+    assert.ok(k.mult * k.count <= WHEEL_N, k.id);
+  }
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { host, chips, sent } = fakeHost(['a']);
+    const wheel = new MoneyWheel(host);
+    assert.ok(wheel.action('a', 'bet', { kind: 'x5', amount: 10 }), '없는 칸은 거절');
+    for (let round = 0; round < 40; round++) {
+      const c0 = chips.get('a')!;
+      wheel.action('a', 'bet', { kind: 'x2', amount: 100 });
+      wheel.action('a', 'bet', { kind: 'x20', amount: 10 });
+      await wheel.action('a', 'go', {});
+      for (let t = 0; t < 120 && (wheel.state() as { phase: string }).phase !== 'betting'; t++) mock.timers.tick(100);
+      const last = (wheel.state() as { last: { kind: string } }).last;
+      const won = last.kind === 'x2' ? 200 : last.kind === 'x20' ? 200 : 0;
+      assert.equal(chips.get('a'), c0 - 110 + won, `라운드 ${round}: ${last.kind}`);
+    }
+    assert.ok(sent.some((m) => (m.msg as { e?: { kind?: string } }).e?.kind === 'spin'));
+    wheel.dispose();
   } finally {
     mock.timers.reset();
   }

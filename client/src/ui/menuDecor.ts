@@ -107,13 +107,13 @@ export function startMenuBackground() {
 
 const GAMES: [string, string][] = [
   ['🎰', '슬롯'], ['🃏', '블랙잭'], ['🎡', '룰렛'], ['♠️', '홀덤'], ['🀄', '바카라'], ['🎲', '크랩스'], ['🎲', '식보'],
-  ['🔼', '하이로우'], ['🚀', '크래시'], ['🔻', '플링코'], ['🔢', '키노'], ['🏇', '경마'], ['💣', '마인스'],
+  ['🔼', '하이로우'], ['🚀', '크래시'], ['🔻', '플링코'], ['🔢', '키노'], ['🏇', '경마'], ['💣', '마인스'], ['🎡', '머니 휠'],
 ];
 
 export function renderGamesStrip() {
   const el = $('games-strip');
   const items = GAMES.map(([i, n]) => `<span class="g-chip"><i>${i}</i>${n}</span>`).join('');
-  el.innerHTML = `<div class="g-head"><b>13</b> GAMES</div><div class="g-track"><div class="g-row">${items}${items}</div></div>`;
+  el.innerHTML = `<div class="g-head"><b>${GAMES.length}</b> GAMES</div><div class="g-track"><div class="g-row">${items}${items}</div></div>`;
 }
 
 // ───────── 등급 ─────────

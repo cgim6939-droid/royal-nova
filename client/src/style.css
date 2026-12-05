@@ -182,6 +182,7 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212, 175, 55
 #game-panel[data-game="crash"] { --ga: #a66bff; }
 #game-panel[data-game="horse"] { --ga: #6fbf3a; }
 #game-panel[data-game="holdem"] { --ga: #2f80ff; }
+#game-panel[data-game="wheel"] { --ga: #ffd166; }
 #sicbo-panel { --ga: #ff9f2f; }
 
 /* ───────── 메뉴 ───────── */
@@ -931,3 +932,10 @@ button.danger { background: rgba(255, 90, 106, .16); border-color: rgba(255, 90,
 .r-sec > b { display: block; margin-bottom: 3px; color: var(--ink) !important; }
 .r-ex { padding: 8px 10px; border-radius: 10px; background: rgba(57, 217, 138, .08); border: 1px solid rgba(57, 217, 138, .25); }
 .r-tips li { color: #d9cfb8; }
+
+/* 머니 휠 */
+.wh-grid { grid-template-columns: repeat(2, 1fr); }
+.wh-grid .wh-x60 { grid-column: span 2; background: linear-gradient(180deg, rgba(255, 209, 102, .28), rgba(120, 80, 0, .3)); }
+.bet.wh .name { display: inline-flex; align-items: center; gap: 6px; }
+.wh-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--wc); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
+.wh-hist i { font-style: normal; font-weight: 800; font-size: 11px; min-width: 22px; text-align: center; padding: 3px 6px; border-radius: 7px; background: var(--wc); color: #1a1206; }

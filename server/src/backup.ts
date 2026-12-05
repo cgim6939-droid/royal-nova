@@ -69,7 +69,9 @@ export function startBackup(file: string, opts: { everyMs?: number; env?: NodeJS
 
   const flush = (): Promise<boolean> => {
     if (busy) return busy.then(() => flush());
-    busy = (async () => {
+    // 주의: 바뀐 게 없으면 아래 async 함수는 await 없이 끝나서 finally가 대입보다 먼저 실행된다.
+    // 그래서 finally에서 지우지 않고, 끝난 뒤 '지금 것이 나'일 때만 지운다 (아니면 busy가 영원히 남아 무한 대기 → 메모리 폭발)
+    const p: Promise<boolean> = (async () => {
       try {
         if (!existsSync(file)) return false;
         const buf = readFileSync(file);
@@ -84,11 +86,13 @@ export function startBackup(file: string, opts: { everyMs?: number; env?: NodeJS
         console.error('💾 백업 실패:', (e as Error).message);
         backupStatus.lastError = (e as Error).message.slice(0, 120);
         return false;
-      } finally {
-        busy = null;
       }
     })();
-    return busy;
+    busy = p;
+    void p.finally(() => {
+      if (busy === p) busy = null;
+    });
+    return p;
   };
 
   const timer = setInterval(() => void flush(), opts.everyMs ?? 15_000);

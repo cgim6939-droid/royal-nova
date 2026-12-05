@@ -18,7 +18,7 @@ import { Hud } from './ui/hud.ts';
 import { SicBoGame } from './games/sicbo.ts';
 import { GamePanel, type ClientGame, type GameCtx } from './games/kit.ts';
 import { BlackjackGame, HiloGame, KenoGame, MinesGame, PlinkoGame, SlotsGame } from './games/solo.ts';
-import { BaccaratGame, CrapsGame, CrashGame, HorseGame, RouletteGame } from './games/rounds.ts';
+import { BaccaratGame, CrapsGame, CrashGame, HorseGame, RouletteGame, WheelGame } from './games/rounds.ts';
 import { HoldemGame } from './games/holdem.ts';
 import { RULES } from './games/rules.ts';
 import type { Phone } from './ui/phone.ts';
@@ -112,6 +112,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     ['keno', (c) => new KenoGame(c)], ['hilo', (c) => new HiloGame(c)], ['blackjack', (c) => new BlackjackGame(c)],
     ['roulette', (c) => new RouletteGame(c)], ['baccarat', (c) => new BaccaratGame(c)], ['craps', (c) => new CrapsGame(c)],
     ['crash', (c) => new CrashGame(c)], ['horse', (c) => new HorseGame(c)], ['holdem', (c) => new HoldemGame(c)],
+    ['wheel', (c) => new WheelGame(c)],
   ];
   for (const [id, make] of makers) {
     const g = make(ctxFor(id));
@@ -125,7 +126,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 3D 승리 연출: 앉은 테이블 위 (없으면 내 발밑)에서 터진다
   const winFx = new WinFx3D(world.scene);
   onWin((_amount, tier) => {
-    const at = atTable && atTable.game !== 'crash' && atTable.game !== 'slots' && atTable.game !== 'plinko'
+    const at = atTable && atTable.game !== 'crash' && atTable.game !== 'slots' && atTable.game !== 'plinko' && atTable.game !== 'wheel'
       ? new THREE.Vector3(atTable.x, 0.97, atTable.z)
       : me.avatar.root.position.clone().setY(0.02);
     winFx.burst(at, tier);

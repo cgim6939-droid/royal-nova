@@ -9,7 +9,7 @@ import type { AccountStore } from './db.ts';
 import { SicBoTable } from './games/sicbo.ts';
 import type { GameModule } from './games/base.ts';
 import { Blackjack, Hilo, Keno, Mines, Plinko, Slots } from './games/solo.ts';
-import { Baccarat, Crash, Craps, HorseRace, Roulette } from './games/rounds.ts';
+import { Baccarat, Crash, Craps, HorseRace, MoneyWheel, Roulette } from './games/rounds.ts';
 import { Holdem } from './games/holdem.ts';
 import type { GameId } from '../../shared/world.ts';
 
@@ -69,6 +69,7 @@ export class Room implements GameHost {
       ['slots', (h) => new Slots(h)], ['plinko', (h) => new Plinko(h)], ['mines', (h) => new Mines(h)], ['keno', (h) => new Keno(h)],
       ['hilo', (h) => new Hilo(h)], ['blackjack', (h) => new Blackjack(h)], ['roulette', (h) => new Roulette(h)], ['baccarat', (h) => new Baccarat(h)],
       ['craps', (h) => new Craps(h)], ['crash', (h) => new Crash(h)], ['horse', (h) => new HorseRace(h)], ['holdem', (h) => new Holdem(h)],
+      ['wheel', (h) => new MoneyWheel(h)],
     ];
     for (const [id, f] of make) {
       const g = f(this.hostFor(id));

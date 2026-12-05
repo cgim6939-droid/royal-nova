@@ -42,6 +42,12 @@ test('Upstash 백업 왕복', async () => {
     assert.equal(await b.flush(), true);
     assert.equal(await b.flush(), false, '안 바뀌었으면 다시 올리지 않는다');
     assert.equal(sets, 1);
+    // 안 바뀐 채로 여러 번 불러도 멈추지 않고 (예전엔 여기서 무한 대기 → 메모리 폭발), 바뀌면 다시 올린다
+    const quick = await Promise.race([b.flush(), new Promise((r) => setTimeout(() => r('멈춤'), 2000))]);
+    assert.equal(quick, false, '세 번째 flush가 끝나야 한다');
+    store.register('bob', 'pw1234', '밥');
+    assert.equal(await b.flush(), true);
+    assert.equal(sets, 2);
     b.stop();
 
     // 2) 다른 서버(새 파일)에서 복원하면 계정이 그대로

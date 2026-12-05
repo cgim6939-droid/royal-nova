@@ -233,3 +233,37 @@ export const HORSES = [
 ];
 export const RACE_LENGTH = 100;
 export const RACE_HZ = 10;
+
+// ───────── 머니 휠 ─────────
+// 62칸짜리 큰 바퀴. 칸에 적힌 배수(원금 포함)를 받는다. 칸 수 × 배수 ≈ 60 이라 돌려받는 비율은 약 97% (7배만 90%).
+
+export type WheelKind = 'x2' | 'x3' | 'x7' | 'x20' | 'x60';
+export const WHEEL_KINDS: { id: WheelKind; mult: number; count: number; label: string; color: string; name: string }[] = [
+  { id: 'x2', mult: 2, count: 30, label: '2', color: '#e9e2cf', name: '2배' },
+  { id: 'x3', mult: 3, count: 20, label: '3', color: '#4c9be8', name: '3배' },
+  { id: 'x7', mult: 7, count: 8, label: '7', color: '#5cc98a', name: '7배' },
+  { id: 'x20', mult: 20, count: 3, label: '20', color: '#e8604c', name: '20배' },
+  { id: 'x60', mult: 60, count: 1, label: '👑', color: '#ffd166', name: '👑 60배' },
+];
+export const WHEEL_N = WHEEL_KINDS.reduce((s, k) => s + k.count, 0);
+export const WHEEL_KIND_BY_ID = Object.fromEntries(WHEEL_KINDS.map((k) => [k.id, k])) as Record<WheelKind, (typeof WHEEL_KINDS)[number]>;
+
+/** 칸 순서: 같은 배수가 몰리지 않게 고르게 섞는다 (매번 같은 배치) */
+export const WHEEL_SEGMENTS: WheelKind[] = (() => {
+  const placed = WHEEL_KINDS.map(() => 0);
+  const out: WheelKind[] = [];
+  for (let i = 0; i < WHEEL_N; i++) {
+    let best = 0;
+    let score = -Infinity;
+    WHEEL_KINDS.forEach((k, j) => {
+      const s = ((i + 1) * k.count) / WHEEL_N - placed[j];
+      if (placed[j] < k.count && s > score) {
+        best = j;
+        score = s;
+      }
+    });
+    placed[best]++;
+    out.push(WHEEL_KINDS[best].id);
+  }
+  return out;
+})();
