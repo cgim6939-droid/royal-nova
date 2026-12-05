@@ -1,3 +1,4 @@
+import { reactToToast } from './ui/fx.ts';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot } from '../../shared/world.ts';
@@ -66,7 +67,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     net,
     me: () => welcome.you,
     player: (id) => players.get(id)?.info,
-    toast: (t, k) => hud.toast(t, k),
+    toast: (t, k) => {
+      hud.toast(t, k);
+      reactToToast(t, k);
+    },
     setFocus: (p) => rig.setFocus(p),
   }, world.models.get('die'));
   sicbo.handle(welcome);
@@ -79,7 +83,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     me: () => welcome.you,
     player: (pid) => players.get(pid)?.info,
     chips: () => me.info.chips,
-    toast: (t, k) => hud.toast(t, k),
+    toast: (t, k) => {
+      hud.toast(t, k);
+      reactToToast(t, k);
+    },
     setFocus: (p) => atTable?.game === id && rig.setFocus(p),
     table: world.tables.get(id)!,
     models: world.models,

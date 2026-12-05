@@ -89,6 +89,7 @@ export class GamePanel {
     for (const b of this.bodies.children) (b as HTMLElement).classList.toggle('hidden', !game || (b as HTMLElement).dataset.game !== game.id);
     if (!game) return;
     this.title.innerHTML = `${game.title} <small>${game.sub}</small>`;
+    this.el.dataset.game = game.id;
     const r = RULES[game.id];
     this.rules.innerHTML = r ? `<h4>${game.title} 하는 법</h4>${r}` : '';
     // 처음 보는 게임이면 규칙을 펼쳐 둔다

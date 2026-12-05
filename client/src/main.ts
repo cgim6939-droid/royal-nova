@@ -7,6 +7,7 @@ import { startGame } from './game.ts';
 import { profile } from './ui/profile.ts';
 import { preview } from './ui/preview.ts';
 import { Phone } from './ui/phone.ts';
+import { installRipples } from './ui/fx.ts';
 import { renderGamesStrip, renderRanking, renderTier, setupRanking, startMenuBackground } from './ui/menuDecor.ts';
 
 const TOKEN_KEY = 'casino.session';
@@ -24,6 +25,7 @@ let rooms: RoomSummary[] = [];
 let pendingJoin: { code: string; name: string } | null = null;
 let inGame = false;
 
+installRipples();
 main();
 
 async function main() {

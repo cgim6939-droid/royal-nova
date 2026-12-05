@@ -85,6 +85,82 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212, 175, 55
 .tabs button { flex: 1; padding: 8px 0; background: transparent; font-size: 13px; border: 0; color: var(--muted); }
 .tabs button.on { background: rgba(212, 175, 55, .16); color: var(--gold-hi); font-weight: 800; box-shadow: inset 0 0 0 1px var(--line); }
 
+/* ───────── 게임 연출 (fx.ts) ───────── */
+#fx-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.fx-win { position: absolute; inset: 0; pointer-events: auto; display: grid; place-items: center; animation: fxIn .25s ease; }
+.fx-win.t0 { pointer-events: none; }
+.fx-win.t1 { background: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, .15), rgba(0, 0, 0, .45)); }
+.fx-win.t2, .fx-win.t3 { background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--fc) 18%, transparent), rgba(0, 0, 0, .7) 70%); }
+.fx-win.out { opacity: 0; transition: opacity .4s ease; }
+.fx-win canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@keyframes fxIn { from { opacity: 0; } }
+.fx-banner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: fxPop .55s cubic-bezier(.2, 1.6, .4, 1) both; }
+.t0 .fx-banner { transform: translateY(-12vh) scale(.62); }
+@keyframes fxPop { from { transform: scale(.3); opacity: 0; } }
+.t0 .fx-banner { animation-name: fxPopSmall; }
+@keyframes fxPopSmall { from { transform: translateY(-12vh) scale(.2); opacity: 0; } }
+.fx-title { font-family: Georgia, 'Times New Roman', serif; font-weight: 900; font-size: clamp(54px, 11vw, 132px); letter-spacing: .06em; line-height: 1; white-space: nowrap;
+  background: linear-gradient(180deg, #fff 0%, var(--fc) 45%, color-mix(in srgb, var(--fc) 55%, #000) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-text-stroke: 2px rgba(60, 30, 0, .55); filter: drop-shadow(0 0 22px color-mix(in srgb, var(--fc) 70%, transparent)) drop-shadow(0 8px 0 rgba(0, 0, 0, .5)); }
+.t3 .fx-title { animation: rainbow 1.2s linear infinite; }
+@keyframes rainbow { to { filter: hue-rotate(360deg) drop-shadow(0 0 26px #fff) drop-shadow(0 8px 0 rgba(0, 0, 0, .5)); } }
+.fx-amount { font-size: clamp(28px, 5.5vw, 60px); font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 18px var(--fc), 0 4px 0 rgba(0, 0, 0, .5); }
+.fx-banner.done .fx-amount { animation: amtBump .35s ease; }
+@keyframes amtBump { 50% { transform: scale(1.18); } }
+.fx-rays { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; margin: -70vmax 0 0 -70vmax; z-index: -1; pointer-events: none; opacity: .5;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--fc) 40%, transparent) 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 0, transparent 45%); animation: rays 8s linear infinite; }
+@keyframes rays { to { transform: rotate(360deg); } }
+.fx-lose { position: absolute; inset: 0; box-shadow: inset 0 0 160px rgba(255, 40, 60, .55); animation: loseV .9s ease forwards; }
+@keyframes loseV { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+#app.fx-shake { animation: shake .6s cubic-bezier(.36, .07, .19, .97); }
+@keyframes shake { 10%, 90% { transform: translate(-2px, 1px); } 20%, 80% { transform: translate(4px, -2px); } 30%, 50%, 70% { transform: translate(-6px, 3px); } 40%, 60% { transform: translate(6px, -3px); } }
+.ripple-box { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .28); transform: scale(0); animation: ripple .6s ease-out forwards; pointer-events: none; }
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+
+/* ───────── 게임 패널 고급화 ───────── */
+.panel { --ga: #d4af37; background: linear-gradient(165deg, color-mix(in srgb, var(--ga) 14%, rgba(22, 16, 30, .9)) 0%, rgba(12, 10, 18, .9) 38%, rgba(10, 8, 14, .92) 100%); isolation: isolate; }
+.panel { border-color: color-mix(in srgb, var(--ga) 45%, transparent); animation: slide .25s ease, panelGlow 3.2s ease-in-out infinite; }
+@keyframes panelGlow { 50% { border-color: color-mix(in srgb, var(--ga) 85%, #fff); box-shadow: var(--shadow), 0 0 28px color-mix(in srgb, var(--ga) 30%, transparent), inset 0 0 22px color-mix(in srgb, var(--ga) 10%, transparent); } }
+.panel h2 { background: linear-gradient(100deg, #fff6d8 0%, color-mix(in srgb, var(--ga) 70%, #fff) 40%, var(--ga) 60%, #fff6d8 100%); background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: goldSweep 6s linear infinite; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ga) 45%, transparent)); }
+.panel h2 small { -webkit-text-fill-color: var(--muted); }
+.panel .status { position: relative; padding-left: 16px; background: linear-gradient(90deg, color-mix(in srgb, var(--ga) 14%, rgba(0, 0, 0, .4)), rgba(0, 0, 0, .35)); }
+.panel .status::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px; border-radius: 2px; background: var(--ga); box-shadow: 0 0 10px var(--ga); }
+.panel button.primary { position: relative; overflow: hidden; text-shadow: 0 1px 0 rgba(255, 255, 255, .35); box-shadow: 0 6px 22px rgba(212, 175, 55, .35), inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -3px 0 rgba(0, 0, 0, .18); }
+.panel button.primary::after { content: ''; position: absolute; top: 0; bottom: 0; width: 35%; left: -50%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .45), transparent); transform: skewX(-20deg); animation: shine 3.8s ease-in-out infinite; }
+.panel button.primary:disabled::after { display: none; }
+.panel button.primary:active:not(:disabled) { transform: translateY(2px) scale(.98); box-shadow: 0 2px 10px rgba(212, 175, 55, .3), inset 0 2px 4px rgba(0, 0, 0, .2); }
+/* 금액 버튼을 카지노 칩처럼 */
+.panel .amounts button:not(.mini) { position: relative; aspect-ratio: 1; flex: 1 1 0; min-width: 0; padding: 0; border-radius: 50%; font-size: 12px;
+  background: radial-gradient(circle, rgba(20, 16, 28, .95) 52%, transparent 53%), repeating-conic-gradient(var(--cc, #6b6b78) 0 22.5deg, #f4efe4 22.5deg 45deg);
+  border: 2px solid rgba(0, 0, 0, .5); box-shadow: 0 3px 0 rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .4); max-width: 54px; }
+.panel .amounts button:not(.mini):nth-child(1) { --cc: #8a8f99; }
+.panel .amounts button:not(.mini):nth-child(2) { --cc: #c9152e; }
+.panel .amounts button:not(.mini):nth-child(3) { --cc: #1d4ed8; }
+.panel .amounts button:not(.mini):nth-child(4) { --cc: #14804a; }
+.panel .amounts button:not(.mini):nth-child(5) { --cc: #111114; }
+.panel .amounts button:not(.mini):nth-child(6) { --cc: #7c3aed; }
+.panel .amounts button:not(.mini):nth-child(7) { --cc: #d4af37; }
+.panel .amounts button.on:not(.mini) { transform: translateY(-4px); border-color: var(--gold-hi); box-shadow: 0 7px 0 rgba(0, 0, 0, .35), 0 0 18px rgba(246, 220, 138, .7); color: var(--gold-hi); }
+.panel .amounts { align-items: center; justify-content: center; }
+/* 게임별 색 */
+#game-panel[data-game="slots"] { --ga: #ff4fa3; }
+#game-panel[data-game="plinko"] { --ga: #ff7a3a; }
+#game-panel[data-game="mines"] { --ga: #39d98a; }
+#game-panel[data-game="keno"] { --ga: #47d7ff; }
+#game-panel[data-game="hilo"] { --ga: #9b6bff; }
+#game-panel[data-game="blackjack"] { --ga: #2fbf71; }
+#game-panel[data-game="roulette"] { --ga: #e0263f; }
+#game-panel[data-game="baccarat"] { --ga: #d4af37; }
+#game-panel[data-game="craps"] { --ga: #1fa36a; }
+#game-panel[data-game="crash"] { --ga: #a66bff; }
+#game-panel[data-game="horse"] { --ga: #6fbf3a; }
+#game-panel[data-game="holdem"] { --ga: #2f80ff; }
+#sicbo-panel { --ga: #ff9f2f; }
+
 /* ───────── 메뉴 ───────── */
 #menu { position: fixed; inset: 0; z-index: 40; overflow-y: auto; user-select: none;
   background:

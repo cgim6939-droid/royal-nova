@@ -1,5 +1,6 @@
 // 혼자 하는 게임 화면: 슬롯, 플링코, 마인스, 키노, 하이로우, 블랙잭
 
+import { celebrateWin } from '../ui/fx.ts';
 import * as THREE from 'three';
 import { blackjackValue, hiloRank, type Card } from '../../../shared/cards.ts';
 import {
@@ -118,6 +119,7 @@ export class SlotsGame extends ClientGame {
       if (ev.won > 0) {
         this.info.innerHTML = `🎉 <b>+${fmt(ev.won)}</b>칩 (${ev.wins.length}줄)`;
         sfx.win(ev.won / ev.bet);
+        celebrateWin(ev.won, ev.won / ev.bet);
         if (ev.won >= ev.bet * 10) this.ctx.toast(`🎰 대박! +${fmt(ev.won)}칩`, 'big');
       } else this.info.textContent = '꽝… 한 번 더?';
       this.render();
@@ -237,6 +239,7 @@ export class PlinkoGame extends ClientGame {
       this.flash.set(b.slot, 1);
       if (b.won > b.bet) sfx.win(b.mult);
       else sfx.chip();
+      if (b.mult >= 2) celebrateWin(b.won, b.mult);
       if (b.mult >= 10) this.ctx.toast(`🔻 ${b.mult}배! +${fmt(b.won)}칩`, 'big');
     }
     this.balls = this.balls.filter((b) => !done.includes(b));
@@ -365,6 +368,7 @@ export class MinesGame extends ClientGame {
     }
     if (ev?.kind === 'cashout') {
       sfx.win(this.s.multiplier);
+      celebrateWin(ev.won ?? 0, this.s.multiplier);
       if (this.s.multiplier >= 5) this.ctx.toast(`💎 ${this.s.multiplier}배 성공! +${fmt(ev.won!)}칩`, 'big');
     }
     this.render();
@@ -487,6 +491,7 @@ export class KenoGame extends ClientGame {
       if (st.won > 0) {
         this.info.innerHTML = `🎉 ${st.hits.length}개 적중 · ${st.mult}× · <b>+${fmt(st.won)}</b>칩`;
         sfx.win(st.mult);
+        celebrateWin(st.won, st.mult);
         if (st.mult >= 20) this.ctx.toast(`🎱 키노 ${st.hits.length}개 적중! +${fmt(st.won)}칩`, 'big');
       } else this.info.textContent = `${st.hits.length}개 적중 · 아쉬워요`;
       this.render();
@@ -570,6 +575,7 @@ export class HiloGame extends ClientGame {
     if (ev?.kind === 'wrong') sfx.lose();
     if (ev?.kind === 'cashout') {
       sfx.win(this.s.multiplier);
+      celebrateWin(ev.won ?? 0, this.s.multiplier);
       if (this.s.multiplier >= 5) this.ctx.toast(`🃏 ${this.s.multiplier}배! +${fmt(ev.won!)}칩`, 'big');
     }
     if (ev) sfx.card();
@@ -675,6 +681,7 @@ export class BlackjackGame extends ClientGame {
         const bet = s2.hands.reduce((t, x) => t + x.bet, 0);
         if (s2.won > bet) {
           sfx.win(s2.won / bet);
+          celebrateWin(s2.won, s2.won / bet);
           if (s2.hands.some((x) => x.result === 'blackjack')) this.ctx.toast(`🂡 블랙잭! +${fmt(s2.won)}칩`, 'big');
         } else if (s2.won < bet) sfx.lose();
       }, 700);
