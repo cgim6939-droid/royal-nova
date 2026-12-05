@@ -1,12 +1,13 @@
-// 혼자 하는 하우스 게임: 슬롯, 플링코, 마인스, 키노, 하이로우, 블랙잭.
+// 혼자 하는 하우스 게임: 슬롯, 플링코, 마인스, 키노, 하이로우, 블랙잭, 비디오 포커, 타워.
 // 결과는 모두 서버가 정하고, 칩은 서버에서만 오간다.
 
 import { blackjackValue, hiloRank, type Card } from '../../../shared/cards.ts';
 import {
+  TOWER_CFG, TOWER_FLOORS, VPOKER_NAME, VPOKER_PAY, pokerHand, towerMultiplier, type TowerLevel, type TowerState, type VpokerState,
   HILO_EDGE, KENO_DRAW, KENO_NUMBERS, MINES_CELLS, PLINKO_PAY, PLINKO_ROWS, SLOT_WEIGHTS, hiloChance, isBet,
   kenoMultiplier, minesMultiplier, slotWins, type BlackjackView, type HiloState, type MinesState, type PlinkoRisk,
 } from '../../../shared/games.ts';
-import { Shoe, SoloGame, amountOf, rint, shuffle } from './base.ts';
+import { Shoe, SoloGame, amountOf, rint, shoe, shuffle } from './base.ts';
 
 const NO_CHIPS = '칩이 부족해요';
 const BAD_BET = '베팅 금액이 잘못됐어요';
@@ -393,5 +394,137 @@ export class Blackjack extends SoloGame<BjInner> {
   }
   dispose() {
     for (const pid of this.states.keys()) this.leave(pid);
+  }
+}
+
+// ───────── 비디오 포커 ─────────
+
+interface VpokerInner extends VpokerState { deck: Card[] }
+
+export class VideoPoker extends SoloGame<VpokerInner> {
+  readonly id = 'vpoker' as const;
+  protected initial(): VpokerInner {
+    return { phase: 'idle', bet: 0, cards: [], held: [false, false, false, false, false], hand: null, won: 0, deck: [] };
+  }
+  protected view(s: VpokerInner): VpokerState {
+    const { deck: _hidden, ...pub } = s;
+    return pub;
+  }
+  action(pid: string, a: string, d: Record<string, unknown>) {
+    const s = this.get(pid);
+    if (a === 'deal') {
+      if (s.phase === 'deal') return '먼저 카드를 바꾸세요';
+      const bet = amountOf(d);
+      if (!isBet(bet)) return BAD_BET;
+      if (!this.host.spend(pid, bet)) return NO_CHIPS;
+      const deck = shoe(1);
+      Object.assign(s, { phase: 'deal', bet, deck, cards: deck.splice(0, 5), held: [false, false, false, false, false], won: 0 });
+      s.hand = pokerHand(s.cards);
+      this.push(pid, { kind: 'deal' });
+      return null;
+    }
+    if (a === 'draw') {
+      if (s.phase !== 'deal') return '먼저 카드를 받으세요';
+      const held = Array.isArray(d.held) ? (d.held as unknown[]).slice(0, 5).map(Boolean) : [];
+      while (held.length < 5) held.push(false);
+      s.held = held;
+      s.cards = s.cards.map((c, i) => (held[i] ? c : s.deck.shift()!));
+      return this.settle(pid, s);
+    }
+    return null;
+  }
+  private settle(pid: string, s: VpokerInner) {
+    s.hand = pokerHand(s.cards);
+    s.won = s.bet * VPOKER_PAY[s.hand];
+    s.phase = 'done';
+    s.deck = [];
+    if (s.won > 0) this.host.credit(pid, s.won);
+    if (VPOKER_PAY[s.hand] >= 25) this.host.system(`🂡 ${this.host.nameOf(pid)}님 비디오 포커 ${VPOKER_NAME[s.hand]}! +${s.won.toLocaleString()}칩`);
+    this.push(pid, { kind: 'draw' });
+    return null;
+  }
+  leave(pid: string) {
+    // 고르던 중에 나가면 지금 패 그대로 정산
+    const s = this.states.get(pid);
+    if (s?.phase === 'deal') this.settle(pid, s);
+  }
+  dispose() {
+    for (const [pid, s] of this.states) if (s.phase === 'deal') this.settle(pid, s);
+  }
+}
+
+// ───────── 타워 ─────────
+
+interface TowerInner extends TowerState { trapSet: number[][] }
+
+export class Tower extends SoloGame<TowerInner> {
+  readonly id = 'tower' as const;
+  protected initial(): TowerInner {
+    return { active: false, bet: 0, level: 'mid', path: [], traps: null, multiplier: 1, result: null, trapSet: [] };
+  }
+  protected view(s: TowerInner): TowerState {
+    const { trapSet: _hidden, ...pub } = s;
+    return pub;
+  }
+  action(pid: string, a: string, d: Record<string, unknown>) {
+    const s = this.get(pid);
+    if (a === 'start') {
+      if (s.active) return '이미 진행 중이에요';
+      const bet = amountOf(d);
+      const level = d.level as TowerLevel;
+      if (!isBet(bet)) return BAD_BET;
+      if (!(level in TOWER_CFG)) return '난이도를 골라 주세요';
+      if (!this.host.spend(pid, bet)) return NO_CHIPS;
+      const { cols, traps } = TOWER_CFG[level];
+      const trapSet = Array.from({ length: TOWER_FLOORS }, () => shuffle([...Array(cols).keys()]).slice(0, traps));
+      Object.assign(s, { active: true, bet, level, path: [], traps: null, multiplier: 1, result: null, trapSet });
+      this.push(pid, { kind: 'start' });
+      return null;
+    }
+    if (a === 'step') {
+      if (!s.active) return '먼저 시작하세요';
+      const col = Number(d.col);
+      const { cols } = TOWER_CFG[s.level];
+      if (!Number.isInteger(col) || col < 0 || col >= cols) return null;
+      const floor = s.path.length;
+      s.path.push(col);
+      if (s.trapSet[floor].includes(col)) {
+        s.active = false;
+        s.result = 'lose';
+        s.traps = s.trapSet;
+        this.push(pid, { kind: 'fall', floor, col });
+        return null;
+      }
+      s.multiplier = towerMultiplier(s.level, s.path.length);
+      if (s.path.length === TOWER_FLOORS) return this.cashout(pid, s);
+      this.push(pid, { kind: 'up', floor, col });
+      return null;
+    }
+    if (a === 'cashout') {
+      if (!s.active || s.path.length === 0) return '한 층 이상 올라가야 해요';
+      return this.cashout(pid, s);
+    }
+    return null;
+  }
+  private cashout(pid: string, s: TowerInner) {
+    const won = Math.floor(s.bet * s.multiplier);
+    this.host.credit(pid, won);
+    s.active = false;
+    s.result = 'win';
+    s.traps = s.trapSet;
+    if (s.multiplier >= 20) this.host.system(`🗼 ${this.host.nameOf(pid)}님 타워 ${s.path.length}층 ${s.multiplier}배! +${won.toLocaleString()}칩`);
+    this.push(pid, { kind: 'cashout', won });
+    return null;
+  }
+  leave(pid: string) {
+    const s = this.states.get(pid);
+    if (s?.active && s.path.length > 0) this.cashout(pid, s);
+    else if (s?.active) {
+      this.host.refund(pid, s.bet);
+      s.active = false;
+    }
+  }
+  dispose() {
+    for (const [pid, s] of this.states) if (s.active) this.host.refund(pid, s.bet);
   }
 }

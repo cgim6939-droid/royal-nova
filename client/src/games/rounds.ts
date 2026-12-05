@@ -1,9 +1,10 @@
-// 방 사람 모두가 함께 거는 게임 화면: 룰렛, 바카라, 크랩스, 크래시, 경마, 머니 휠
+// 방 사람 모두가 함께 거는 게임 화면: 룰렛, 바카라, 크랩스, 크래시, 경마, 머니 휠, 드래곤 타이거
 
 import * as THREE from 'three';
 import { baccaratTotal, type Card } from '../../../shared/cards.ts';
 import { DIE_SIZE, type DiceFrame } from '../../../shared/dice.ts';
 import {
+  DRAGON_PAY, dragonRank, type DragonSide,
   BACCARAT_PAY, CRAPS_LABEL, WHEEL_KINDS, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS, type WheelKind, CRAPS_ODDS, HORSES, RACE_LENGTH, REDS, WHEEL_ORDER, crashMultiplier, rouletteLabel, rouletteWins,
   type BaccaratSide, type CrapsBetType, type RouletteBet, type RouletteBetType,
 } from '../../../shared/games.ts';
@@ -1097,5 +1098,123 @@ export class WheelGame extends RoundGame<{ kind: WheelKind; amount: number }> {
       .map((x) => `<i style="--wc:${WHEEL_KIND_BY_ID[x.kind].color}">${WHEEL_KIND_BY_ID[x.kind].label}</i>`)
       .join('');
     this.renderCommon('배수 칸을 골라 거세요 · 여러 칸에 나눠 걸어도 돼요', '🎡 바퀴가 도는 중…', r ? `<b>${WHEEL_KIND_BY_ID[r.kind].name}</b> 칸에 멈췄어요` : '');
+  }
+}
+
+// ───────── 드래곤 타이거 ─────────
+
+interface DtResult { dragon: Card; tiger: Card; winner: DragonSide }
+const DT_NAME: Record<DragonSide, string> = { dragon: '드래곤', tiger: '타이거', tie: '타이' };
+
+export class DragonGame extends RoundGame<{ side: DragonSide; amount: number }> {
+  readonly id = 'dragon' as const;
+  readonly title = '드래곤 타이거';
+  readonly sub = '한 장씩, 높은 쪽이 이긴다';
+  protected goLabel = '🂠 지금 딜';
+  private amt = new AmountPicker('dragon', () => this.render(), 100);
+  private boxes!: HTMLElement;
+  private bets!: HTMLElement;
+  private road!: HTMLElement;
+  private cards3d: TableCards;
+  /** 딜 연출: 0 = 뒷면 두 장, 1 = 드래곤 공개, 2 = 둘 다 공개 */
+  private reveal: { r: DtResult; step: number } | null = null;
+  private lastBet = 0;
+
+  constructor(ctx: GameCtx) {
+    super(ctx);
+    this.cards3d = new TableCards(ctx.table, 1.8);
+  }
+
+  protected build() {
+    this.boxes = h('div', 'bac-boxes dt-boxes');
+    this.bets = h('div', 'bet-grid cols-3');
+    for (const [side, cls] of [['dragon', 'dr'], ['tie', 'tie'], ['tiger', 'tg']] as const) {
+      const b = h('button', `bet dt ${cls}`);
+      b.dataset.side = side;
+      b.onclick = () => this.bet({ side }, this.amt.value);
+      b.innerHTML = `<span class="name">${side === 'dragon' ? '🐉 ' : side === 'tiger' ? '🐯 ' : ''}${DT_NAME[side]}</span><span class="odds">${DRAGON_PAY[side]}:1</span>`;
+      this.bets.appendChild(b);
+    }
+    this.road = h('div', 'bead-road');
+    this.frame(this.boxes, this.road, this.amt.el, this.bets);
+  }
+
+  protected onEvent(e: unknown) {
+    const ev = e as ({ kind: 'deal' } & DtResult) | { kind: 'settle'; payouts: Record<string, number> } | undefined;
+    if (ev?.kind === 'deal') {
+      this.lastBet = this.myTotal();
+      this.holding = true;
+      this.reveal = { r: { dragon: ev.dragon, tiger: ev.tiger, winner: ev.winner }, step: 0 };
+      this.paintCards();
+      this.render();
+      setTimeout(() => this.step(1), 1000);
+      setTimeout(() => this.step(2), 1900);
+      setTimeout(() => this.release(), 2500);
+    }
+    if (ev?.kind === 'settle') {
+      const won = ev.payouts[this.me] ?? 0;
+      const r = this.s?.last as DtResult;
+      const name = DT_NAME[r.winner];
+      if (won > this.lastBet) {
+        this.ctx.toast(`${r.winner === 'dragon' ? '🐉' : r.winner === 'tiger' ? '🐯' : '🤝'} ${name} 승! +${fmt(won)}칩`, 'big');
+        sfx.win(won / Math.max(1, this.lastBet));
+      } else if (this.lastBet > 0 && won < this.lastBet) {
+        this.ctx.toast(r.winner === 'tie' ? '타이 · 절반은 돌려받았어요' : `${name} 승 · 아쉬워요`, 'bad');
+        sfx.lose();
+      }
+      this.lastBet = 0;
+    }
+  }
+
+  private step(n: number) {
+    if (!this.reveal) return;
+    this.reveal.step = n;
+    sfx.card();
+    this.paintCards();
+    this.render();
+  }
+
+  private visible(): { d: Card | null; t: Card | null; any: boolean } {
+    const rv = this.reveal;
+    if (rv) return { d: rv.step >= 1 ? rv.r.dragon : null, t: rv.step >= 2 ? rv.r.tiger : null, any: true };
+    const r = this.s?.phase === 'result' ? (this.s.last as DtResult) : null;
+    return r ? { d: r.dragon, t: r.tiger, any: true } : { d: null, t: null, any: false };
+  }
+
+  private paintCards() {
+    const v = this.visible();
+    if (!v.any) return this.cards3d.clear();
+    this.cards3d.set({ d: { cards: [v.d], x: -0.45, z: 0.0, scale: 1.5 }, t: { cards: [v.t], x: 0.45, z: 0.0, scale: 1.5 } });
+  }
+
+  update(dt: number) {
+    super.update(dt);
+    this.cards3d.update(dt);
+  }
+
+  protected render() {
+    if (!this.boxes || !this.s) return;
+    const s = this.s;
+    if (s.phase === 'betting') {
+      this.reveal = null;
+      if (!s.bets.length) this.cards3d.clear();
+    }
+    const v = this.visible();
+    const r = s.phase === 'result' ? (s.last as DtResult) : null;
+    const pt = (c: Card | null) => (c ? String(dragonRank(c)) : '-');
+    this.boxes.innerHTML = `
+      <div class="bac-box dr ${r?.winner === 'dragon' ? 'win' : ''}"><h5>🐉 드래곤</h5>${v.any ? cardsHtml([v.d]) : ''}<b>${pt(v.d)}</b></div>
+      <div class="bac-box tg ${r?.winner === 'tiger' ? 'win' : ''}"><h5>🐯 타이거</h5>${v.any ? cardsHtml([v.t]) : ''}<b>${pt(v.t)}</b></div>`;
+    for (const el of this.bets.querySelectorAll<HTMLButtonElement>('.dt')) {
+      const side = el.dataset.side as DragonSide;
+      el.querySelector('.stake')?.remove();
+      el.querySelector('.others')?.remove();
+      el.insertAdjacentHTML('beforeend', this.stake((b) => b.side === side) + this.othersDots((b) => b.side === side));
+      el.classList.toggle('win', r?.winner === side);
+      el.disabled = s.phase !== 'betting';
+    }
+    this.road.innerHTML = (s.history as DtResult[]).slice().reverse().map((x) => `<i class="${x.winner}">${{ dragon: 'D', tiger: 'T', tie: '=' }[x.winner]}</i>`).join('');
+    this.renderCommon('드래곤·타이거·타이 중 골라 거세요 (A가 가장 낮아요)', '🂠 카드를 돌리는 중…', r ? `<b>${DT_NAME[r.winner]}</b> 승 (${dragonRank(r.dragon)} : ${dragonRank(r.tiger)})` : '');
+    if (s.phase !== 'running' && !this.reveal) this.paintCards();
   }
 }

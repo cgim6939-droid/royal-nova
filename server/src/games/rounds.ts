@@ -3,6 +3,7 @@
 
 import {
   BACCARAT_PAY, CRASH_RATE, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS, type WheelKind, HORSES, RACE_HZ, RACE_LENGTH, ROULETTE_PAY, crapsSettle, crashMultiplier, crashPoint, crashTimeFor,
+  DRAGON_PAY, dragonPayout, dragonWinner, type DragonSide,
   dealBaccarat, isBet, rouletteWins, validRouletteBet,
   type BaccaratSide, type CrapsBetType, type RouletteBet,
 } from '../../../shared/games.ts';
@@ -462,6 +463,36 @@ export class MoneyWheel extends RoundTable<WheelBet> {
         if (bet.kind === kind) sum(pay, playerId, bet.amount * WHEEL_KIND_BY_ID[kind].mult);
       }
       this.finish(pay, { index, kind });
+    });
+  }
+}
+
+// ───────── 드래곤 타이거 ─────────
+
+interface DtBet { side: DragonSide; amount: number }
+
+export class DragonTiger extends RoundTable<DtBet> {
+  readonly id = 'dragon' as const;
+  private shoe = new Shoe(8, 30);
+  protected betMs = 12_000;
+  protected parse(d: Record<string, unknown>) {
+    const side = d.side as DragonSide;
+    const amount = amountOf(d);
+    if (!(side in DRAGON_PAY) || !isBet(amount)) return '잘못된 베팅이에요';
+    return { side, amount };
+  }
+  protected sameSpot(a: DtBet, b: DtBet) {
+    return a.side === b.side;
+  }
+  protected run() {
+    const dragon = this.shoe.draw();
+    const tiger = this.shoe.draw();
+    const winner = dragonWinner(dragon, tiger);
+    this.publish({ kind: 'deal', dragon, tiger, winner });
+    this.schedule(2600, () => {
+      const pay: Record<string, number> = {};
+      for (const { playerId, bet } of this.bets) sum(pay, playerId, dragonPayout(bet.side, bet.amount, winner));
+      this.finish(pay, { dragon, tiger, winner });
     });
   }
 }

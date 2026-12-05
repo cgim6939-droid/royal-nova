@@ -2,8 +2,10 @@
 
 import { celebrateWin } from '../ui/fx.ts';
 import * as THREE from 'three';
-import { blackjackValue, hiloRank, type Card } from '../../../shared/cards.ts';
+import { SUITS, blackjackValue, hiloRank, rankLabel, type Card } from '../../../shared/cards.ts';
 import {
+  TOWER_CFG, TOWER_FLOORS, VPOKER_NAME, VPOKER_ORDER, VPOKER_PAY, pokerHand, towerMultiplier,
+  type PokerHand, type TowerLevel, type TowerState, type VpokerState,
   HILO_EDGE, KENO_NUMBERS, KENO_PAY, MINES_CELLS, PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, SLOT_LINES, SLOT_SYMBOLS,
   hiloChance, minesMultiplier, type BlackjackView, type HiloState, type MinesState, type PlinkoRisk,
 } from '../../../shared/games.ts';
@@ -727,5 +729,347 @@ export class BlackjackGame extends ClientGame {
       const net = s.won - bet;
       this.info.innerHTML = net > 0 ? `🎉 <b>+${fmt(net)}</b>칩` : net < 0 ? `아쉬워요 ${fmt(net)}칩` : '본전!';
     } else this.info.textContent = playing ? 'H 히트 · S 스탠드 · D 더블 · P 스플릿' : '딜러를 이겨 보세요';
+  }
+}
+
+// ───────── 비디오 포커 ─────────
+
+export class VideoPokerGame extends ClientGame {
+  readonly id = 'vpoker' as const;
+  readonly title = '비디오 포커';
+  readonly sub = '잭스 오어 베터 · 남길 카드를 골라요';
+  view = { dist: 1.05, lift: 0.55 };
+  private amt = new AmountPicker('vpoker', () => this.render(), 50);
+  private s: VpokerState | null = null;
+  private held = [false, false, false, false, false];
+  private table!: HTMLElement;
+  private hand!: HTMLElement;
+  private info!: HTMLElement;
+  private btn!: HTMLButtonElement;
+  private setup!: HTMLElement;
+  private cards3d: TableCards;
+  private screen: THREE.Mesh | null;
+
+  constructor(ctx: GameCtx) {
+    super(ctx);
+    this.cards3d = new TableCards(ctx.table, 0.9);
+    this.screen = (ctx.table.getObjectByName('vpokerScreen') as THREE.Mesh) ?? null;
+  }
+
+  protected build() {
+    this.info = h('div', 'status');
+    // 페이테이블: 지금 패가 어디인지 불이 들어온다
+    this.table = h('div', 'vp-pay');
+    this.table.innerHTML = VPOKER_ORDER.map((k) => `<div data-k="${k}"><span>${VPOKER_NAME[k]}</span><b>${VPOKER_PAY[k]}×</b></div>`).join('');
+    this.hand = h('div', 'vp-hand');
+    for (let i = 0; i < 5; i++) {
+      const c = h('button', 'vp-card');
+      c.onclick = () => {
+        if (this.s?.phase !== 'deal') return;
+        this.held[i] = !this.held[i];
+        sfx.tick();
+        this.render();
+      };
+      this.hand.appendChild(c);
+    }
+    this.btn = h('button', 'primary big-btn');
+    this.btn.onclick = () => {
+      if (this.s?.phase === 'deal') this.send('draw', { held: this.held });
+      else {
+        if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+        this.send('deal', { amount: this.amt.value });
+      }
+    };
+    this.setup = h('div', 'setup');
+    this.setup.append(h('div', 'label', '베팅'), this.amt.el);
+    const actions = h('div', 'actions');
+    actions.append(this.btn);
+    this.body.append(this.table, this.info, this.hand, this.setup, actions);
+  }
+
+  handle(s: unknown, e: unknown) {
+    const prev = this.s?.phase;
+    this.s = s as VpokerState;
+    const ev = e as { kind: string } | undefined;
+    if (ev?.kind === 'deal') {
+      // 처음 받은 패에서 이미 된 족보는 그 카드들을 미리 잡아 준다 (바꿔도 됨)
+      this.held = autoHold(this.s.cards);
+      sfx.card();
+    }
+    if (ev?.kind === 'draw') {
+      const mult = VPOKER_PAY[this.s.hand ?? 'none'];
+      if (this.s.won > 0) {
+        sfx.win(mult);
+        celebrateWin(this.s.won, mult);
+        if (mult >= 8) this.ctx.toast(`🂡 ${VPOKER_NAME[this.s.hand!]}! +${fmt(this.s.won)}칩`, 'big');
+      } else sfx.lose();
+    }
+    if (prev !== this.s.phase || ev) this.paint3d();
+    this.render();
+  }
+
+  update(dt: number) {
+    this.cards3d.update(dt);
+  }
+
+  /** 기계 앞 받침대에 카드 5장 */
+  private paint3d() {
+    const cs = this.s?.cards ?? [];
+    this.cards3d.set({ hand: { cards: cs, x: -0.32, z: 0.32, gap: 0.16, scale: 1.05 } });
+    this.paintScreen();
+  }
+
+  /** 기계 화면: 카드 5장 + 잡은 카드 표시 + 족보 (캔버스) */
+  private screenCv: HTMLCanvasElement | null = null;
+  private paintScreen() {
+    if (!this.screen) return;
+    if (!this.screenCv) {
+      this.screenCv = document.createElement('canvas');
+      this.screenCv.width = 512;
+      this.screenCv.height = 320;
+      const tex = new THREE.CanvasTexture(this.screenCv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const m = this.screen.material as THREE.MeshBasicMaterial;
+      m.map = tex;
+      m.color.set('#ffffff');
+    }
+    const c = this.screenCv.getContext('2d')!;
+    const s = this.s;
+    const g = c.createLinearGradient(0, 0, 0, 320);
+    g.addColorStop(0, '#0d1f3a');
+    g.addColorStop(1, '#06101f');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 512, 320);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const cs = s?.cards ?? [];
+    for (let i = 0; i < 5; i++) {
+      const x = 22 + i * 96, y = 70;
+      c.fillStyle = cs[i] ? '#fbf8f1' : '#7a1a28';
+      c.beginPath();
+      c.roundRect(x, y, 84, 120, 8);
+      c.fill();
+      const card = cs[i];
+      if (card) {
+        c.fillStyle = card.s === 1 || card.s === 2 ? '#c8102e' : '#16161c';
+        c.font = '700 40px Georgia, serif';
+        c.fillText(rankLabel(card.r), x + 42, y + 42);
+        c.font = '44px serif';
+        c.fillText(SUITS[card.s], x + 42, y + 88);
+      }
+      if (s?.phase === 'deal' && this.held[i]) {
+        c.fillStyle = '#f0d27a';
+        c.font = '700 22px sans-serif';
+        c.fillText('HELD', x + 42, y + 142);
+      }
+    }
+    c.fillStyle = '#f0d27a';
+    c.font = '700 30px Georgia, serif';
+    const hand = s?.hand && s.hand !== 'none' ? VPOKER_NAME[s.hand] : '';
+    c.fillText(s?.phase === 'done' ? (s.won > 0 ? `${hand}  +${fmt(s.won)}` : 'GAME OVER') : s?.phase === 'deal' ? (hand || '카드를 고르세요') : 'JACKS OR BETTER', 256, 36);
+    c.fillStyle = '#8fb0d8';
+    c.font = '600 20px sans-serif';
+    c.fillText(`BET ${fmt(s?.bet || this.amt.value)}`, 256, 290);
+    ((this.screen.material as THREE.MeshBasicMaterial).map as THREE.CanvasTexture).needsUpdate = true;
+  }
+
+  protected render() {
+    if (!this.hand) return;
+    const s = this.s;
+    const dealing = s?.phase === 'deal';
+    this.paintScreen();
+    const cs = s?.cards ?? [];
+    [...this.hand.children].forEach((el, i) => {
+      const b = el as HTMLButtonElement;
+      const c = cs[i] ?? null;
+      b.innerHTML = cardHtml(c, 'lg') + `<small>${dealing ? (this.held[i] ? '잡음' : '바꿈') : ''}</small>`;
+      b.classList.toggle('held', dealing && this.held[i]);
+      b.disabled = !dealing;
+    });
+    const cur = s?.hand ?? null;
+    for (const row of this.table.children) {
+      const el = row as HTMLElement;
+      el.classList.toggle('on', !!cur && cur !== 'none' && el.dataset.k === cur);
+      el.querySelector('b')!.textContent = `${fmt(VPOKER_PAY[el.dataset.k as PokerHand] * (dealing || s?.phase === 'done' ? s!.bet : this.amt.value))}`;
+    }
+    this.setup.classList.toggle('dim', dealing);
+    for (const b of this.setup.querySelectorAll('button')) (b as HTMLButtonElement).disabled = dealing;
+    if (dealing) {
+      this.info.innerHTML = cur && cur !== 'none' ? `지금 패: <b>${VPOKER_NAME[cur]}</b> · 남길 카드를 누르세요` : '남길 카드를 누르고 <b>바꾸기</b>';
+      this.btn.textContent = `🔄 바꾸기 (${this.held.filter((x) => !x).length}장)`;
+    } else {
+      this.info.innerHTML = s?.phase === 'done'
+        ? s.won > 0 ? `🎉 <b>${VPOKER_NAME[s.hand!]}</b> · +${fmt(s.won)}칩` : `${VPOKER_NAME[s.hand ?? 'none']} · 다음 판엔…`
+        : '5장을 받고, 남길 카드를 골라 한 번 바꿔요';
+      this.btn.textContent = `🂠 딜 · ${fmt(this.amt.value)}`;
+    }
+  }
+}
+
+/** 첫 패에서 이미 된 족보 카드를 잡아 준다: 5장 족보는 전부, 아니면 짝이 맞는 카드(낮은 페어 포함) */
+function autoHold(cs: Card[]): boolean[] {
+  const hand = pokerHand(cs);
+  if (['royal', 'sflush', 'four', 'full', 'flush', 'straight'].includes(hand)) return cs.map(() => true);
+  const count = new Map<number, number>();
+  for (const c of cs) count.set(c.r, (count.get(c.r) ?? 0) + 1);
+  return cs.map((c) => (count.get(c.r) ?? 0) >= 2);
+}
+
+// ───────── 타워 ─────────
+
+export class TowerGame extends ClientGame {
+  readonly id = 'tower' as const;
+  readonly title = '타워';
+  readonly sub = '함정을 피해 한 층씩 올라가요';
+  view = { dist: 1.25, lift: 1.0 };
+  private amt = new AmountPicker('tower', () => this.render(), 50);
+  private level = (localStorage.getItem('tower-level') as TowerLevel) || 'mid';
+  private s: TowerState | null = null;
+  private grid!: HTMLElement;
+  private info!: HTMLElement;
+  private btn!: HTMLButtonElement;
+  private pick!: HTMLElement;
+  private setup!: HTMLElement;
+  /** 3D 탑의 칸: [층][칸] */
+  private tiles: THREE.Mesh[][] = [];
+  private glow = 0;
+
+  constructor(ctx: GameCtx) {
+    super(ctx);
+    for (let f = 0; f < TOWER_FLOORS; f++) {
+      const row: THREE.Mesh[] = [];
+      for (let c = 0; c < 4; c++) {
+        const m = ctx.table.getObjectByName(`tt-${f}-${c}`) as THREE.Mesh | undefined;
+        if (m) row.push(m);
+      }
+      this.tiles.push(row);
+    }
+  }
+
+  protected build() {
+    this.info = h('div', 'status');
+    this.grid = h('div', 'tower-grid');
+    this.pick = h('div', 'amounts');
+    for (const lv of ['easy', 'mid', 'hard'] as TowerLevel[]) {
+      const b = h('button', '', `${TOWER_CFG[lv].name}`);
+      b.dataset.lv = lv;
+      b.onclick = () => {
+        this.level = lv;
+        localStorage.setItem('tower-level', lv);
+        this.render();
+      };
+      this.pick.appendChild(b);
+    }
+    this.btn = h('button', 'primary big-btn');
+    this.btn.onclick = () => {
+      if (this.s?.active) this.send('cashout');
+      else {
+        if (this.ctx.chips() < this.amt.value) return this.ctx.toast('칩이 부족해요', 'bad');
+        this.send('start', { amount: this.amt.value, level: this.level });
+      }
+    };
+    this.setup = h('div', 'setup');
+    this.setup.append(h('div', 'label', '난이도'), this.pick, h('div', 'label', '베팅'), this.amt.el);
+    const actions = h('div', 'actions');
+    actions.append(this.btn);
+    this.body.append(this.info, this.grid, this.setup, actions);
+  }
+
+  handle(s: unknown, e: unknown) {
+    this.s = s as TowerState;
+    const ev = e as { kind: string; won?: number } | undefined;
+    if (ev?.kind === 'up') sfx.coin();
+    if (ev?.kind === 'fall') {
+      sfx.boom();
+      this.grid.classList.add('shake');
+      setTimeout(() => this.grid.classList.remove('shake'), 500);
+    }
+    if (ev?.kind === 'cashout') {
+      sfx.win(this.s.multiplier);
+      celebrateWin(ev.won ?? 0, this.s.multiplier);
+      if (this.s.multiplier >= 5) this.ctx.toast(`🗼 ${this.s.path.length}층 ${this.s.multiplier}배! +${fmt(ev.won!)}칩`, 'big');
+    }
+    if (ev) this.glow = 1;
+    this.paint3d();
+    this.render();
+  }
+
+  update(dt: number) {
+    if (this.glow > 0) {
+      this.glow = Math.max(0, this.glow - dt * 1.5);
+      this.paint3d();
+    }
+  }
+
+  /** 3D 탑: 밟은 칸은 금색, 함정은 붉게, 지금 층은 은은하게 */
+  private paint3d() {
+    const s = this.s;
+    const lv = s?.level ?? this.level;
+    const cols = TOWER_CFG[lv].cols;
+    this.tiles.forEach((row, f) => row.forEach((m, c) => {
+      m.visible = c < cols;
+      const mt = m.material as THREE.MeshStandardMaterial;
+      const stepped = s?.path[f] === c;
+      const trap = s?.traps?.[f]?.includes(c);
+      const current = !!s?.active && f === s.path.length;
+      let col = '#232838', em = '#000000', ei = 0;
+      if (stepped && trap) { col = '#5a1414'; em = '#c8323c'; ei = 0.9; }
+      else if (stepped) { col = '#6b5420'; em = '#d4af37'; ei = 0.5 + this.glow * 0.6; }
+      else if (trap) { col = '#2a1416'; em = '#7a1f26'; ei = 0.35; }
+      else if (current) { col = '#24304a'; em = '#4a78c8'; ei = 0.25; }
+      mt.color.set(col);
+      mt.emissive.set(em);
+      mt.emissiveIntensity = ei;
+    }));
+    // 칸 너비를 칸 수에 맞춘다
+    this.tiles.forEach((row) => row.forEach((m, c) => {
+      const w = 0.66 / cols;
+      m.scale.x = (w * 0.86) / 0.155;
+      m.position.x = (c - (cols - 1) / 2) * w;
+    }));
+  }
+
+  protected render() {
+    if (!this.grid) return;
+    const s = this.s;
+    const lv = s?.active || s?.result ? s.level : this.level;
+    const { cols, traps } = TOWER_CFG[lv];
+    // 위층이 위에 오게 거꾸로 그린다
+    this.grid.style.setProperty('--cols', String(cols));
+    let html = '';
+    for (let f = TOWER_FLOORS - 1; f >= 0; f--) {
+      const mult = towerMultiplier(lv, f + 1);
+      const current = !!s?.active && f === s.path.length;
+      html += `<div class="tw-row ${current ? 'cur' : ''}"><span class="tw-mult">${mult}×</span>`;
+      for (let c = 0; c < cols; c++) {
+        const stepped = s?.path[f] === c;
+        const trap = s?.traps?.[f]?.includes(c);
+        const cls = stepped ? (trap ? 'boom' : 'gem') : s?.traps ? (trap ? 'bomb-dim' : 'gem-dim') : '';
+        const icon = stepped || s?.traps ? (trap ? '🔥' : '💠') : '';
+        html += `<button class="tw-cell ${cls}" data-c="${c}" ${current ? '' : 'disabled'}>${icon}</button>`;
+      }
+      html += '</div>';
+    }
+    this.grid.innerHTML = html;
+    for (const b of this.grid.querySelectorAll<HTMLButtonElement>('.tw-row.cur .tw-cell')) {
+      b.onclick = () => {
+        this.send('step', { col: Number(b.dataset.c) });
+        sfx.pop();
+      };
+    }
+    for (const b of this.pick.children) (b as HTMLElement).classList.toggle('on', (b as HTMLElement).dataset.lv === this.level);
+    this.setup.classList.toggle('dim', !!s?.active);
+    for (const b of this.setup.querySelectorAll('button')) (b as HTMLButtonElement).disabled = !!s?.active;
+    if (s?.active) {
+      const next = towerMultiplier(s.level, s.path.length + 1);
+      this.info.innerHTML = `${s.path.length}층 · 지금 <b>${s.multiplier}×</b> = ${fmt(s.bet * s.multiplier)}칩 · 다음 층 ${next}×`;
+      this.btn.textContent = s.path.length ? `💰 캐시아웃 ${fmt(s.bet * s.multiplier)}` : '맨 아래 칸을 골라요';
+      this.btn.disabled = s.path.length === 0;
+    } else {
+      this.info.innerHTML = s?.result === 'win' ? `🎉 ${s.path.length}층 ${s.multiplier}× 성공! +${fmt(s.bet * s.multiplier)}칩`
+        : s?.result === 'lose' ? `🔥 ${s.path.length}층에서 미끄러졌어요` : `층마다 ${cols}칸 중 ${traps}칸이 함정 · 꼭대기 ${towerMultiplier(lv, TOWER_FLOORS)}×`;
+      this.btn.textContent = `시작 · ${fmt(this.amt.value)}`;
+      this.btn.disabled = false;
+    }
   }
 }

@@ -5,7 +5,7 @@ import { WinFx3D } from './scene/fx3d.ts';
 import { setLoading } from './ui/loading.ts';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot } from '../../shared/world.ts';
+import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot, SALON } from '../../shared/world.ts';
 import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
 import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
@@ -17,8 +17,8 @@ import { Input } from './scene/input.ts';
 import { Hud } from './ui/hud.ts';
 import { SicBoGame } from './games/sicbo.ts';
 import { GamePanel, type ClientGame, type GameCtx } from './games/kit.ts';
-import { BlackjackGame, HiloGame, KenoGame, MinesGame, PlinkoGame, SlotsGame } from './games/solo.ts';
-import { BaccaratGame, CrapsGame, CrashGame, HorseGame, RouletteGame, WheelGame } from './games/rounds.ts';
+import { BlackjackGame, HiloGame, KenoGame, MinesGame, PlinkoGame, SlotsGame, TowerGame, VideoPokerGame } from './games/solo.ts';
+import { BaccaratGame, CrapsGame, CrashGame, DragonGame, HorseGame, RouletteGame, WheelGame } from './games/rounds.ts';
 import { HoldemGame } from './games/holdem.ts';
 import { RULES } from './games/rules.ts';
 import type { Phone } from './ui/phone.ts';
@@ -113,6 +113,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     ['roulette', (c) => new RouletteGame(c)], ['baccarat', (c) => new BaccaratGame(c)], ['craps', (c) => new CrapsGame(c)],
     ['crash', (c) => new CrashGame(c)], ['horse', (c) => new HorseGame(c)], ['holdem', (c) => new HoldemGame(c)],
     ['wheel', (c) => new WheelGame(c)],
+    ['dragon', (c) => new DragonGame(c)], ['vpoker', (c) => new VideoPokerGame(c)], ['tower', (c) => new TowerGame(c)],
   ];
   for (const [id, make] of makers) {
     const g = make(ctxFor(id));
@@ -445,11 +446,16 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     for (const g of games.values()) g.update(dt);
     winFx.update(dt);
 
-    // 먼 테이블 간판은 흐리게
+    // 먼 테이블 간판은 흐리게, 살롱 칸막이 너머 간판은 숨긴다 (아치 근처에서는 보이게)
+    const camZ = rig.camera.position.z;
+    const camX = rig.camera.position.x;
     for (const [, g] of world.tables) {
       const d = g.position.distanceTo(rig.camera.position);
       const sign = g.children.find((c) => (c as { element?: HTMLElement }).element) as { element: HTMLElement } | undefined;
-      if (sign) sign.element.style.opacity = String(THREE.MathUtils.clamp(1.6 - d / 16, 0, 1));
+      if (!sign) continue;
+      const across = (camZ < SALON.wallZ) !== (g.position.z < SALON.wallZ);
+      const throughArch = Math.abs(camX) < SALON.doorW / 2 + 1 && Math.abs(camZ - SALON.wallZ) < 9;
+      sign.element.style.opacity = across && !throughArch ? '0' : String(THREE.MathUtils.clamp(1.6 - d / 16, 0, 1));
     }
 
     world.render(rig.camera);

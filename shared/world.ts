@@ -2,7 +2,8 @@
 
 export type GameId =
   | 'slots' | 'blackjack' | 'roulette' | 'holdem' | 'baccarat' | 'craps' | 'sicbo'
-  | 'hilo' | 'crash' | 'plinko' | 'keno' | 'horse' | 'mines' | 'wheel';
+  | 'hilo' | 'crash' | 'plinko' | 'keno' | 'horse' | 'mines' | 'wheel'
+  | 'dragon' | 'vpoker' | 'tower';
 
 export interface TableSpot {
   game: GameId;
@@ -18,7 +19,10 @@ export interface TableSpot {
 }
 
 /** 카지노 실내 */
-export const HALL = { minX: -24, maxX: 24, minZ: -16, maxZ: 18, height: 7 };
+export const HALL = { minX: -24, maxX: 24, minZ: -30, maxZ: 18, height: 7 };
+
+/** 뒤쪽 VIP 살롱: 아치 칸막이(z = SALON.wallZ)와 그 안쪽 */
+export const SALON = { wallZ: -16, doorW: 6, z: -23 };
 
 /** 정문: 홀 앞벽(z = HALL.maxZ) 가운데 뚫린 입구 */
 export const ENTRANCE = { x: 0, width: 5, height: 3.4 };
@@ -50,7 +54,7 @@ export const SCULPTURE = { x: -25, z: 27 };
 export const VALET = { x: 25.5, z: 27, podiumX: 4, podiumZ: 26 };
 
 /** 딜러 자리가 있는 테이블 */
-export const DEALER_GAMES: GameId[] = ['roulette', 'craps', 'baccarat', 'holdem', 'blackjack', 'hilo', 'sicbo', 'keno', 'mines'];
+export const DEALER_GAMES: GameId[] = ['roulette', 'craps', 'baccarat', 'holdem', 'blackjack', 'hilo', 'sicbo', 'keno', 'mines', 'dragon'];
 
 /** 테이블 뒤(로컬 -z) 딜러 위치 */
 export function dealerSpot(t: { x: number; z: number; rotY: number; d: number }) {
@@ -79,6 +83,10 @@ export const TABLES: TableSpot[] = [
   { game: 'plinko', name: '플링코', x: -7, z: 10, rotY: 0, w: 2.0, d: 1.0, open: true },
   { game: 'wheel', name: '머니 휠', x: 5.2, z: 11, rotY: 0, w: 2.6, d: 0.9, open: true },
   { game: 'horse', name: '경마', x: 13, z: 10, rotY: 0, w: 8, d: 3.0, open: true },
+  // VIP 살롱 (뒤쪽 칸막이 안)
+  { game: 'dragon', name: '드래곤 타이거', x: -12, z: -23, rotY: 0, w: 3.0, d: 1.8, open: true },
+  { game: 'vpoker', name: '비디오 포커', x: 0, z: -27.6, rotY: 0, w: 4.6, d: 0.9, open: true },
+  { game: 'tower', name: '타워', x: 12, z: -23, rotY: 0, w: 2.0, d: 1.2, open: true },
 ];
 
 /** 테이블 앞에서 게임 패널을 열 수 있는 거리 */
@@ -91,6 +99,17 @@ export const OBSTACLES: Obstacle[] = [
   // 라운지 소파·테이블
   { x: 23.4, z: 0, w: 1.0, d: 4.2, h: 0.9 },
   { x: 21.6, z: 0, w: 1.0, d: 1.8, h: 0.5 },
+  // VIP 살롱 칸막이 (가운데 아치만 뚫림)
+  ...[-1, 1].map((sx) => {
+    const inner = SALON.doorW / 2;
+    const w = HALL.maxX - inner;
+    return { x: sx * (inner + w / 2), z: SALON.wallZ, w, d: 0.5, h: HALL.height };
+  }),
+  // 살롱 소파와 낮은 테이블
+  ...[-1, 1].flatMap((sx) => [
+    { x: sx * 23.4, z: SALON.z, w: 1.0, d: 4.2, h: 0.9 },
+    { x: sx * 21.6, z: SALON.z, w: 1.0, d: 1.8, h: 0.5 },
+  ]),
   // 딜러
   ...TABLES.filter((t) => DEALER_GAMES.includes(t.game)).map((t) => ({ ...dealerSpot(t), w: 0.6, d: 0.6, h: 1.8 })),
   // 밖: 로프, 야자수, 분수, 가로등

@@ -15,13 +15,13 @@ import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
 import { settingsFor, type QualityLevel } from './quality.ts';
 import { TRAY, TABLE_TOP_Y } from '../../../shared/dice.ts';
-import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS } from '../../../shared/games.ts';
+import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, TOWER_FLOORS, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS } from '../../../shared/games.ts';
 
 export const isMobile = matchMedia('(pointer: coarse)').matches;
 
 const FELT: Partial<Record<GameId, string>> = {
   roulette: '#1f6b4f', craps: '#1f5f7a', baccarat: '#6b1f2e', holdem: '#1f6b4f', blackjack: '#1f6b4f',
-  hilo: '#2a4d7a', sicbo: '#7a1f2b', keno: '#4a2a7a', mines: '#2a2a2a',
+  hilo: '#2a4d7a', sicbo: '#7a1f2b', keno: '#4a2a7a', mines: '#2a2a2a', dragon: '#3a1418',
 };
 
 export const mat = {
@@ -198,7 +198,7 @@ function addSign(g: THREE.Group, spot: TableSpot) {
   el.className = 'sign' + (spot.open ? ' open' : '');
   el.innerHTML = `${spot.name}<small>${spot.open ? 'E · 플레이' : '곧 오픈'}</small>`;
   const label = new CSS2DObject(el);
-  label.position.set(0, spot.game === 'horse' || spot.game === 'crash' || spot.game === 'wheel' ? 3.3 : 2.5, 0);
+  label.position.set(0, spot.game === 'horse' || spot.game === 'crash' || spot.game === 'wheel' || spot.game === 'tower' ? 3.5 : spot.game === 'vpoker' ? 2.9 : 2.5, 0);
   g.add(label);
 }
 
@@ -222,11 +222,12 @@ function cardTable(spot: TableSpot, felt: string): THREE.Group {
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 0.82, 24), mat.dark);
   base.position.y = 0.41;
   g.add(base);
+  // roundedSlab 은 베벨 때문에 위아래로 0.02씩 두꺼워진다: 펠트 윗면이 정확히 TABLE_TOP_Y(카드·칩·주사위 높이)가 되게
   const top = roundedSlab(spot.w, spot.d, 0.06, Math.min(spot.w, spot.d) * 0.45, mat.wood);
-  top.position.y = 0.82;
+  top.position.y = TABLE_TOP_Y - 0.1;
   g.add(top);
   const cloth = roundedSlab(spot.w - 0.2, spot.d - 0.2, 0.02, Math.min(spot.w, spot.d) * 0.4, mat.felt(felt));
-  cloth.position.y = 0.88;
+  cloth.position.y = TABLE_TOP_Y - 0.04;
   g.add(cloth);
   return g;
 }
@@ -289,6 +290,12 @@ function buildTable(spot: TableSpot): THREE.Object3D {
     }
     case 'wheel':
       return moneyWheel();
+    case 'dragon':
+      return dragonTable(spot);
+    case 'vpoker':
+      return videoPokerBank(spot);
+    case 'tower':
+      return towerModel(spot);
     case 'plinko': {
       const g = new THREE.Group();
       const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), mat.base);
@@ -380,6 +387,197 @@ function buildTable(spot: TableSpot): THREE.Object3D {
     default:
       return cardTable(spot, felt);
   }
+}
+
+// ───────── VIP 살롱 테이블들 ─────────
+
+/** 드래곤 타이거: 짙은 와인색 펠트 위에 금박으로 그린 두 자리 */
+function dragonTable(spot: TableSpot): THREE.Group {
+  const g = cardTable(spot, FELT.dragon!);
+  const S = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = S / 2;
+  const c = cv.getContext('2d')!;
+  c.strokeStyle = 'rgba(212, 175, 55, .8)';
+  c.fillStyle = 'rgba(212, 175, 55, .85)';
+  c.lineWidth = 5;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (const [x, label, sub] of [[S * 0.27, 'DRAGON', '龍'], [S * 0.73, 'TIGER', '虎']] as const) {
+    c.beginPath();
+    c.roundRect(x - 120, 120, 240, 300, 22);
+    c.stroke();
+    c.font = '700 120px Georgia, serif';
+    c.globalAlpha = 0.28;
+    c.fillText(sub, x, 270);
+    c.globalAlpha = 1;
+    c.font = '700 44px Georgia, serif';
+    c.fillText(label, x, 70);
+  }
+  c.font = '700 34px Georgia, serif';
+  c.fillText('TIE 8:1', S / 2, 270);
+  c.beginPath();
+  c.arc(S / 2, 270, 70, 0, Math.PI * 2);
+  c.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const print = new THREE.Mesh(new THREE.PlaneGeometry(spot.w - 0.5, (spot.w - 0.5) / 2), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9, depthWrite: false }));
+  print.rotation.x = -Math.PI / 2;
+  print.position.set(0, TABLE_TOP_Y + 0.002, 0.05);
+  print.userData.noShadow = true;
+  g.add(print);
+  // 카드 슈 (딜러 쪽)
+  const shoeBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.26), mat.dark);
+  shoeBox.position.set(0.75, TABLE_TOP_Y + 0.045, -spot.d / 2 + 0.3);
+  shoeBox.rotation.x = -0.12;
+  const shoeLip = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.04), mat.gold);
+  shoeLip.position.set(0.75, TABLE_TOP_Y + 0.07, -spot.d / 2 + 0.44);
+  g.add(shoeBox, shoeLip);
+  return g;
+}
+
+/** 비디오 포커: 원목과 황동으로 만든 클래식 캐비닛 세 대. 가운데 기계 앞 선반에 카드가 놓인다 */
+function videoPokerBank(spot: TableSpot): THREE.Group {
+  const g = new THREE.Group();
+  const brass = new THREE.MeshStandardMaterial({ color: '#b8933a', roughness: 0.3, metalness: 1 });
+  const leather = new THREE.MeshStandardMaterial({ color: '#2a1414', roughness: 0.55 });
+  for (const [i, x] of [-1.5, 0, 1.5].entries()) {
+    const m = new THREE.Group();
+    m.position.x = x;
+    // 몸통 (원목) + 황동 테두리
+    const body = roundedSlab(1.15, 0.62, 1.5, 0.06, mat.wood);
+    body.position.z = -0.12;
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(1.19, 0.03, 0.66), brass);
+    trimTop.position.set(0, 1.53, -0.12);
+    // 화면 (기울어진 판) + 베젤
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.05), mat.dark);
+    bezel.position.set(0, 1.86, -0.3);
+    bezel.rotation.x = -0.18;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.52), new THREE.MeshBasicMaterial({ color: '#0a1a2a' }));
+    screen.position.set(0, 1.865, -0.27);
+    screen.rotation.x = -0.18;
+    screen.userData.noShadow = true;
+    if (i === 1) {
+      screen.name = 'vpokerScreen';
+      screen.userData.dynamic = true;
+    }
+    // 화면 위 페이테이블 간판
+    const header = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 0.12), mat.wood);
+    header.position.set(0, 2.3, -0.34);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.15), new THREE.MeshStandardMaterial({ map: vpokerPlate(), emissive: '#ffffff', emissiveMap: vpokerPlate(), emissiveIntensity: 0.25, roughness: 0.5 }));
+    plate.position.set(0, 2.3, -0.279);
+    plate.userData.noShadow = true;
+    // 버튼 데크 (가죽 팔걸이 + 황동 버튼 5개)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.34), leather);
+    deck.position.set(0, TABLE_TOP_Y - 0.03, 0.27);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.03, 0.03), brass);
+    lip.position.set(0, TABLE_TOP_Y - 0.0, 0.44);
+    m.add(body, trimTop, bezel, screen, header, plate, deck, lip);
+    for (let k = 0; k < 5; k++) {
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 16), brass);
+      btn.position.set((k - 2) * 0.16, TABLE_TOP_Y + 0.005, 0.39);
+      m.add(btn);
+    }
+    // 의자
+    const stool = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 24), leather);
+    seat.position.y = 0.68;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.64, 12), brass);
+    post.position.y = 0.32;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.03, 24), brass);
+    foot.position.y = 0.015;
+    stool.add(seat, post, foot);
+    stool.position.set(0, 0, 0.95);
+    m.add(stool);
+    g.add(m);
+  }
+  void spot;
+  return g;
+}
+
+let plateTex: THREE.Texture | null = null;
+function vpokerPlate(): THREE.Texture {
+  if (plateTex) return plateTex;
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 84;
+  const c = cv.getContext('2d')!;
+  const grad = c.createLinearGradient(0, 0, 0, 84);
+  grad.addColorStop(0, '#1a0f08');
+  grad.addColorStop(1, '#0b0705');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 512, 84);
+  c.strokeStyle = '#b8933a';
+  c.lineWidth = 3;
+  c.strokeRect(4, 4, 504, 76);
+  c.fillStyle = '#e9d39a';
+  c.font = '700 34px Georgia, serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('JACKS or BETTER', 256, 44);
+  plateTex = new THREE.CanvasTexture(cv);
+  plateTex.colorSpace = THREE.SRGBColorSpace;
+  return plateTex;
+}
+
+/** 타워: 대리석 받침 위 유리 기둥, 그 안에 9층 × 최대 4칸의 발판. 발판 이름은 tt-층-칸 */
+function towerModel(spot: TableSpot): THREE.Group {
+  const g = new THREE.Group();
+  const brass = new THREE.MeshStandardMaterial({ color: '#b8933a', roughness: 0.3, metalness: 1 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.85, 40), mat.base);
+  base.position.y = 0.425;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.63, 0.025, 8, 48), brass);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.85;
+  // 앞쪽 베팅 선반
+  const ledge = roundedSlab(spot.w * 0.8, 0.36, 0.05, 0.12, mat.wood);
+  ledge.position.set(0, 0.82, 0.42);
+  g.add(base, ring, ledge);
+  // 유리 기둥 + 황동 프레임
+  const H = 2.1, y0 = 0.9;
+  const glassCol = new THREE.Mesh(new THREE.BoxGeometry(0.86, H, 0.3), mat.glass);
+  glassCol.position.y = y0 + H / 2;
+  glassCol.userData.noShadow = true;
+  glassCol.renderOrder = 2;
+  g.add(glassCol);
+  // 안쪽 뒤판: 검은 유리 (발판 색이 또렷하게 보이게)
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.82, H - 0.04, 0.02), new THREE.MeshStandardMaterial({ color: '#07060a', roughness: 0.15, metalness: 0.4 }));
+  backPanel.position.set(0, y0 + H / 2, -0.13);
+  g.add(backPanel);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, H, 0.03), brass);
+    post.position.set(sx * 0.43, y0 + H / 2, sz * 0.15);
+    g.add(post);
+  }
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.4), brass);
+  cap.position.y = y0 + H + 0.04;
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 4), brass);
+  finial.position.y = y0 + H + 0.22;
+  finial.rotation.y = Math.PI / 4;
+  g.add(cap, finial);
+  // 발판: 칸마다 재질을 따로 (클라이언트가 색을 바꾼다)
+  const tiles = new THREE.Group();
+  tiles.userData.dynamic = true;
+  tiles.name = 'towerTiles';
+  const tileGeo = new THREE.BoxGeometry(0.155, 0.1, 0.18);
+  for (let f = 0; f < TOWER_FLOORS; f++) {
+    const y = y0 + 0.14 + f * 0.215;
+    // 층 구분 황동 띠
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.008, 0.06), brass);
+    band.position.set(0, y - 0.075, 0.1);
+    g.add(band);
+    for (let c = 0; c < 4; c++) {
+      const t = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({ color: '#232838', roughness: 0.3, metalness: 0.3 }));
+      t.position.set((c - 1.5) * 0.165, y, 0);
+      t.name = `tt-${f}-${c}`;
+      t.userData.noShadow = true;
+      tiles.add(t);
+    }
+  }
+  g.add(tiles);
+  return g;
 }
 
 /** 머니 휠 바퀴의 반지름과 중심 높이 (games/rounds.ts 가 돌린다) */

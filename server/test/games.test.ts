@@ -9,9 +9,12 @@ import {
 } from '../../shared/games.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import type { GameHost } from '../src/room.ts';
-import { Blackjack, Hilo, Keno, Mines, Plinko, Slots } from '../src/games/solo.ts';
-import { Baccarat, Crash, HorseRace, MoneyWheel, Roulette } from '../src/games/rounds.ts';
-import { WHEEL_KINDS, WHEEL_N, WHEEL_SEGMENTS } from '../../shared/games.ts';
+import { Blackjack, Hilo, Keno, Mines, Plinko, Slots, Tower, VideoPoker } from '../src/games/solo.ts';
+import { Baccarat, Crash, DragonTiger, HorseRace, MoneyWheel, Roulette } from '../src/games/rounds.ts';
+import {
+  TOWER_CFG, TOWER_FLOORS, VPOKER_PAY, WHEEL_KINDS, WHEEL_N, WHEEL_SEGMENTS, dragonPayout, dragonWinner, pokerHand, towerMultiplier,
+  type TowerState, type VpokerState,
+} from '../../shared/games.ts';
 import { Holdem } from '../src/games/holdem.ts';
 import type { HoldemView } from '../../shared/holdem.ts';
 
@@ -256,6 +259,115 @@ test('머니 휠: 칸 구성과 정산', async () => {
     }
     assert.ok(sent.some((m) => (m.msg as { e?: { kind?: string } }).e?.kind === 'spin'));
     wheel.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('비디오 포커: 족보 판정과 정산', () => {
+  const H = (s: string) => pokerHand(s.split(' ').map(C));
+  assert.equal(H('As Ks Qs Js Ts'), 'royal');
+  assert.equal(H('9h 8h 7h 6h 5h'), 'sflush');
+  assert.equal(H('Ah 2h 3h 4h 5h'), 'sflush');
+  assert.equal(H('9s 9h 9d 9c 2s'), 'four');
+  assert.equal(H('3s 3h 3d 2c 2s'), 'full');
+  assert.equal(H('2d 7d 9d Jd Kd'), 'flush');
+  assert.equal(H('Ac 2d 3h 4s 5c'), 'straight');
+  assert.equal(H('Ts Jd Qh Ks Ac'), 'straight');
+  assert.equal(H('Qs Kd Ah 2s 3c'), 'none', 'Q-K-A-2-3 은 스트레이트 아님');
+  assert.equal(H('7s 7h 7d Kc 2s'), 'three');
+  assert.equal(H('7s 7h 4d 4c 2s'), 'twopair');
+  assert.equal(H('Js Jh 4d 8c 2s'), 'jacks');
+  assert.equal(H('Ts Th 4d 8c 2s'), 'none', '10 페어는 본전도 아님');
+
+  const { host, chips, total } = fakeHost(['a']);
+  const vp = new VideoPoker(host);
+  assert.equal(vp.action('a', 'draw', { held: [] }), '먼저 카드를 받으세요');
+  const start = total();
+  let paid = 0, bet = 0;
+  for (let i = 0; i < 400; i++) {
+    assert.equal(vp.action('a', 'deal', { amount: 10 }), null);
+    bet += 10;
+    assert.equal(vp.action('a', 'deal', { amount: 10 }), '먼저 카드를 바꾸세요');
+    const s = vp.state('a') as VpokerState & { deck?: unknown };
+    assert.equal(s.deck, undefined, '남은 덱은 보내지 않는다');
+    assert.equal(s.cards.length, 5);
+    const held = s.cards.map((_, k) => k % 2 === 0);
+    const before = s.cards;
+    vp.action('a', 'draw', { held });
+    const after = vp.state('a') as VpokerState;
+    held.forEach((h, k) => h && assert.deepEqual(after.cards[k], before[k], '잡은 카드는 그대로'));
+    assert.equal(new Set(after.cards.map((c) => `${c.r}${c.s}`)).size, 5, '같은 카드가 두 번 나오지 않음');
+    assert.equal(after.won, 10 * VPOKER_PAY[pokerHand(after.cards)]);
+    paid += after.won;
+  }
+  assert.equal(total(), start - bet + paid);
+  // 고르는 중에 나가면 지금 패로 정산
+  vp.action('a', 'deal', { amount: 10 });
+  const c0 = chips.get('a')!;
+  vp.leave('a');
+  const end = vp.state('a') as VpokerState;
+  assert.equal(end.phase, 'done');
+  assert.equal(chips.get('a'), c0 + end.won);
+});
+
+test('타워: 배수, 함정, 캐시아웃', () => {
+  assert.equal(towerMultiplier('mid', 0), 1);
+  assert.equal(towerMultiplier('mid', 1), 1.45);
+  assert.ok(towerMultiplier('hard', 9) > 10_000);
+  for (const lv of ['easy', 'mid', 'hard'] as const) for (let f = 1; f <= TOWER_FLOORS; f++) assert.ok(towerMultiplier(lv, f) > towerMultiplier(lv, f - 1));
+
+  const { host, chips, total } = fakeHost(['a'], 1_000_000);
+  const tw = new Tower(host);
+  assert.equal(tw.action('a', 'start', { amount: 10, level: 'x' }), '난이도를 골라 주세요');
+  let net = 0;
+  for (let i = 0; i < 300; i++) {
+    const lv = (['easy', 'mid', 'hard'] as const)[i % 3];
+    assert.equal(tw.action('a', 'start', { amount: 10, level: lv }), null);
+    net -= 10;
+    assert.equal((tw.state('a') as TowerState & { trapSet?: unknown }).trapSet, undefined, '함정 위치는 숨긴다');
+    const goal = 1 + (i % 5);
+    for (let f = 0; f < goal; f++) {
+      const s = tw.state('a') as TowerState;
+      if (!s.active) break;
+      tw.action('a', 'step', { col: i % TOWER_CFG[lv].cols });
+    }
+    const s = tw.state('a') as TowerState;
+    if (s.active) {
+      const c0 = chips.get('a')!;
+      tw.action('a', 'cashout', {});
+      assert.equal(chips.get('a'), c0 + Math.floor(10 * s.multiplier));
+    }
+    const done = tw.state('a') as TowerState;
+    assert.ok(done.traps, '끝나면 함정 공개');
+    if (done.result === 'win') net += Math.floor(10 * done.multiplier);
+    else assert.ok(done.traps![done.path.length - 1].includes(done.path.at(-1)!), '진 판은 마지막 칸이 함정');
+  }
+  assert.equal(total(), 1_000_000 + net);
+});
+
+test('드래곤 타이거: 승부와 타이 절반 환불', async () => {
+  assert.equal(dragonWinner(C('Ks'), C('As')), 'dragon', 'A는 가장 낮다');
+  assert.equal(dragonWinner(C('2s'), C('Ah')), 'dragon');
+  assert.equal(dragonWinner(C('7s'), C('7h')), 'tie');
+  assert.equal(dragonPayout('dragon', 100, 'dragon'), 200);
+  assert.equal(dragonPayout('tie', 100, 'tie'), 900);
+  assert.equal(dragonPayout('tiger', 101, 'tie'), 50);
+  assert.equal(dragonPayout('tiger', 100, 'dragon'), 0);
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { host, chips } = fakeHost(['a']);
+    const dt = new DragonTiger(host);
+    for (let round = 0; round < 60; round++) {
+      const c0 = chips.get('a')!;
+      dt.action('a', 'bet', { side: 'dragon', amount: 100 });
+      dt.action('a', 'bet', { side: 'tie', amount: 10 });
+      await dt.action('a', 'go', {});
+      for (let t = 0; t < 100 && (dt.state() as { phase: string }).phase !== 'betting'; t++) mock.timers.tick(100);
+      const w = (dt.state() as { last: { winner: 'dragon' | 'tiger' | 'tie' } }).last.winner;
+      assert.equal(chips.get('a'), c0 - 110 + dragonPayout('dragon', 100, w) + dragonPayout('tie', 10, w), `라운드 ${round}: ${w}`);
+    }
+    dt.dispose();
   } finally {
     mock.timers.reset();
   }

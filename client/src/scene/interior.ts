@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import {
-  BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, TABLES, dealerSpot, type TableSpot,
+  BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, SALON, TABLES, dealerSpot, type TableSpot,
 } from '../../../shared/world.ts';
 import { TABLE_TOP_Y } from '../../../shared/dice.ts';
 import { randomAppearance } from '../../../shared/look.ts';
@@ -64,9 +64,11 @@ export function buildInterior(scene: THREE.Scene): Interior {
       add(root, edge, x + (cw > cd ? 0 : s * cw / 2), 0.006, z + (cw > cd ? s * cd / 2 : 0));
     }
   };
-  carpet(4, d - 2, 0, cz + 1);
+  carpet(4, maxZ - SALON.wallZ - 1, 0, (maxZ + SALON.wallZ) / 2 + 0.5);
   carpet(w - 4, 2.4, cx, -5);
   carpet(w - 4, 2.4, cx, 5);
+  // 살롱: 가운데 넓은 러그
+  carpet(30, 6.4, 0, SALON.z);
 
   // ── 벽: 원목 패널 + 금 몰딩 + 간접조명 ──
   const wallMat = new THREE.MeshStandardMaterial({ map: panelTexture(1, 1), roughness: 0.55, metalness: 0.05 });
@@ -115,6 +117,40 @@ export function buildInterior(scene: THREE.Scene): Interior {
   over.userData.noShadow = true;
   add(root, over, ENTRANCE.x, ENTRANCE.height + (height - ENTRANCE.height) / 2, maxZ);
 
+  // ── VIP 살롱 칸막이: 양쪽 면 모두 원목 패널, 가운데는 황동 아치 ──
+  const archH = 3.8;
+  const dl = -SALON.doorW / 2, dr = SALON.doorW / 2;
+  for (const [ry, off] of [[0, 0.26], [Math.PI, -0.26]] as const) {
+    wainscot(dl - minX, (minX + dl) / 2, SALON.wallZ + off, ry);
+    wainscot(maxX - dr, (maxX + dr) / 2, SALON.wallZ + off, ry);
+    const lintel = new THREE.Mesh(new THREE.PlaneGeometry(SALON.doorW, height - archH), upperMat);
+    lintel.rotation.y = ry;
+    lintel.userData.noShadow = true;
+    add(root, lintel, 0, archH + (height - archH) / 2, SALON.wallZ + off);
+  }
+  // 아치 틀: 기둥 두 개 + 반원 + 이맛돌
+  const brass = new THREE.MeshStandardMaterial({ color: '#b8933a', roughness: 0.28, metalness: 1 });
+  for (const sx of [dl, dr]) {
+    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.34, archH, 0.6), new THREE.MeshPhysicalMaterial({ map: marbleTexture(0.5, 2), roughness: 0.15, clearcoat: 1 })), sx, archH / 2, SALON.wallZ);
+    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.66), brass), sx, archH, SALON.wallZ);
+    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.66), brass), sx, 0.1, SALON.wallZ);
+  }
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(SALON.doorW / 2, 0.07, 10, 48, Math.PI), brass);
+  arch.scale.y = 0.28;
+  add(root, arch, 0, archH, SALON.wallZ);
+  // 아치 위 각인 명판 (빛나지 않는 황동)
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.5), new THREE.MeshStandardMaterial({ map: engraved('VIP SALON'), roughness: 0.35, metalness: 0.9 }));
+  plaque.userData.noShadow = true;
+  add(root, plaque, 0, archH + 0.85, SALON.wallZ + 0.27);
+  // 아치 양옆 벨벳 커튼 (살롱 쪽으로 묶어 둔)
+  const drape = new THREE.MeshPhysicalMaterial({ color: '#4a0f1c', roughness: 0.75, sheen: 1, sheenColor: new THREE.Color('#c25a6e'), sheenRoughness: 0.5 });
+  for (const s of [-1, 1]) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, archH - 0.1, 16, 1, false), drape);
+    c.scale.z = 0.45;
+    add(root, c, s * (SALON.doorW / 2 - 0.45), (archH - 0.1) / 2, SALON.wallZ - 0.45);
+    add(root, new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 6, 20), brass), s * (SALON.doorW / 2 - 0.45), 1.2, SALON.wallZ - 0.45).rotation.x = Math.PI / 2;
+  }
+
   // 벽 장식: 금빛 액자 같은 네온 패널
   const wallSigns: [string, string, number, number, number][] = [
     ['♠ ♥ ♣ ♦', '#ffcf6e', cx, minZ + 0.06, 0],
@@ -122,7 +158,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
     ['HIGH ROLLER', '#47d7ff', maxX - 0.06, -10, -Math.PI / 2],
   ];
   for (const [text, color, x, z, ry] of wallSigns) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshBasicMaterial({ map: neonText(text, color), transparent: true, toneMapped: false, depthWrite: false, color: new THREE.Color(1.8, 1.8, 1.8) }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshBasicMaterial({ map: neonText(text, color), transparent: true, toneMapped: false, depthWrite: false, color: new THREE.Color(1.15, 1.15, 1.15) }));
     m.rotation.y = ry;
     m.userData.noShadow = true;
     add(root, m, x, 5.2, z);
@@ -178,7 +214,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
 
   // ── 샹들리에 ──
   const chandeliers: THREE.Group[] = [];
-  for (const [x, z, s] of [[0, 12, 1.15], [-8, -5, 1], [8, -5, 1], [0, -5, 1.15], [-8, 5, 1], [8, 5, 1], [-16, 5, 0.9], [16, 5, 0.9], [-16, -5, 0.9], [16, -5, 0.9]] as const) {
+  for (const [x, z, s] of [[0, 12, 1.15], [-8, -5, 1], [8, -5, 1], [0, -5, 1.15], [-8, 5, 1], [8, 5, 1], [-16, 5, 0.9], [16, 5, 0.9], [-16, -5, 0.9], [16, -5, 0.9], [-6, SALON.z, 0.85], [6, SALON.z, 0.85]] as const) {
     const c = chandelier(s);
     add(root, c, x, height, z);
     chandeliers.push(c);
@@ -193,8 +229,12 @@ export function buildInterior(scene: THREE.Scene): Interior {
   add(root, star, 0, 0.014, 14.5);
 
   buildBar(root);
-  buildLounge(root);
-  for (const [x, z] of [[-22.8, -14.6], [22.8, -14.6], [-22.8, 16.6], [22.8, 16.6], [-4.5, 16.8], [4.5, 16.8]]) add(root, plant(), x, 0, z);
+  buildLounge(root, LOUNGE.x, LOUNGE.z, '#3a1450', '#b07ad8', 0);
+  // 살롱 양쪽 벽의 소파 자리 (와인색 · 짙은 초록)
+  buildLounge(root, 22.2, SALON.z, '#4a0f1c', '#c25a6e', 0);
+  buildLounge(root, -22.2, SALON.z, '#123326', '#5fae8a', Math.PI);
+  for (const [x, z] of [[-22.8, -14.6], [22.8, -14.6], [-22.8, 16.6], [22.8, 16.6], [-4.5, 16.8], [4.5, 16.8], [-22.8, minZ + 1.2], [22.8, minZ + 1.2], [-4, SALON.wallZ - 1], [4, SALON.wallZ - 1]]) add(root, plant(), x, 0, z);
+  buildSalonWall(root);
 
   // ── 딜러 + 칩 더미 ──
   const people: Figure[] = [];
@@ -407,11 +447,13 @@ function buildBar(root: THREE.Group) {
   }
 }
 
-function buildLounge(root: THREE.Group) {
+/** 벽에 붙은 소파 + 유리 테이블 + 램프. ry=0 이면 오른쪽 벽(안쪽 -x를 봄), PI 면 왼쪽 벽 */
+function buildLounge(root: THREE.Group, x: number, z: number, color: string, sheen: string, ry: number) {
   const g = new THREE.Group();
-  g.position.set(LOUNGE.x, 0, LOUNGE.z);
+  g.position.set(x, 0, z);
+  g.rotation.y = ry;
   root.add(g);
-  const velvet = new THREE.MeshPhysicalMaterial({ color: '#3a1450', roughness: 0.7, sheen: 1, sheenColor: new THREE.Color('#b07ad8'), sheenRoughness: 0.4 });
+  const velvet = new THREE.MeshPhysicalMaterial({ color, roughness: 0.7, sheen: 1, sheenColor: new THREE.Color(sheen), sheenRoughness: 0.4 });
   // 소파 (벽에 붙음, 안쪽 -x 를 봄)
   const sofa = new THREE.Group();
   add(sofa, new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 4.2), velvet), 0, 0.3, 0);
@@ -472,4 +514,85 @@ function chipStacks(root: THREE.Group, spot: TableSpot) {
     }
     root.add(stack);
   }
+}
+
+/** 살롱 뒷벽: 금박 액자 속 그림 세 점 + 액자 위 작은 그림등 (은은하게) */
+function buildSalonWall(root: THREE.Group) {
+  const z = HALL.minZ + 0.04;
+  const frame = new THREE.MeshStandardMaterial({ color: '#b8933a', roughness: 0.3, metalness: 1 });
+  const arts = [paintingTexture(0), paintingTexture(1), paintingTexture(2)];
+  for (const [i, x] of [-14, 14, -21].entries()) {
+    const w = i === 2 ? 1.6 : 2.4, hgt = i === 2 ? 2 : 1.6;
+    add(root, new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, hgt + 0.2, 0.06), frame), x, 3.2, z);
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, hgt), new THREE.MeshStandardMaterial({ map: arts[i], roughness: 0.8 }));
+    pic.userData.noShadow = true;
+    add(root, pic, x, 3.2, z + 0.035);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w * 0.6, 12), frame);
+    lamp.rotation.z = Math.PI / 2;
+    add(root, lamp, x, 3.2 + hgt / 2 + 0.22, z + 0.18);
+    const lit = new THREE.Mesh(new THREE.BoxGeometry(w * 0.56, 0.012, 0.03), glow('#ffd9a0', 1.2));
+    add(root, lit, x, 3.2 + hgt / 2 + 0.19, z + 0.2);
+  }
+}
+
+/** 추상화 (캔버스): 짙은 바탕에 금빛 붓질 */
+function paintingTexture(seed: number): THREE.Texture {
+  const cv = document.createElement('canvas');
+  cv.width = 384;
+  cv.height = 256;
+  const c = cv.getContext('2d')!;
+  const bgs = [['#1b2a3a', '#0d141c'], ['#3a1a1a', '#160909'], ['#1d2a1f', '#0b130d']][seed];
+  const g = c.createLinearGradient(0, 0, 384, 256);
+  g.addColorStop(0, bgs[0]);
+  g.addColorStop(1, bgs[1]);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 384, 256);
+  let r = seed * 9301 + 49297;
+  const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < 18; i++) {
+    c.strokeStyle = `rgba(${200 + rnd() * 40}, ${160 + rnd() * 40}, ${80 + rnd() * 40}, ${0.15 + rnd() * 0.35})`;
+    c.lineWidth = 2 + rnd() * 14;
+    c.lineCap = 'round';
+    c.beginPath();
+    const x = rnd() * 384, y = rnd() * 256;
+    c.moveTo(x, y);
+    c.bezierCurveTo(x + rnd() * 160 - 80, y + rnd() * 120 - 60, x + rnd() * 200 - 100, y + rnd() * 120 - 60, x + rnd() * 240 - 120, y + rnd() * 100 - 50);
+    c.stroke();
+  }
+  c.fillStyle = 'rgba(232, 200, 120, .55)';
+  c.beginPath();
+  c.arc(120 + seed * 70, 110, 28 + seed * 6, 0, Math.PI * 2);
+  c.fill();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** 황동판에 새긴 글씨 (빛나지 않게) */
+function engraved(text: string): THREE.Texture {
+  const cv = document.createElement('canvas');
+  cv.width = 1024;
+  cv.height = 160;
+  const c = cv.getContext('2d')!;
+  const g = c.createLinearGradient(0, 0, 0, 160);
+  g.addColorStop(0, '#c9a75a');
+  g.addColorStop(0.5, '#a8853a');
+  g.addColorStop(1, '#7d6024');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 1024, 160);
+  c.strokeStyle = '#5a4418';
+  c.lineWidth = 6;
+  c.strokeRect(10, 10, 1004, 140);
+  c.font = '700 84px Georgia, serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.letterSpacing = '24px';
+  c.fillStyle = 'rgba(255, 240, 200, .35)';
+  c.fillText(text, 514, 84);
+  c.fillStyle = '#3a2a0c';
+  c.fillText(text, 512, 82);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }

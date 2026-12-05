@@ -267,3 +267,91 @@ export const WHEEL_SEGMENTS: WheelKind[] = (() => {
   }
   return out;
 })();
+
+// ───────── 드래곤 타이거: 카드 한 장씩, 높은 쪽이 이긴다 (A=1 ~ K=13) ─────────
+export type DragonSide = 'dragon' | 'tiger' | 'tie';
+/** 이익 배수 (원금 제외). 타이면 드래곤·타이거 베팅은 절반만 돌려준다 */
+export const DRAGON_PAY: Record<DragonSide, number> = { dragon: 1, tiger: 1, tie: 8 };
+export const dragonRank = (c: Card) => (c.r === 14 ? 1 : c.r);
+export function dragonWinner(dragon: Card, tiger: Card): DragonSide {
+  const a = dragonRank(dragon), b = dragonRank(tiger);
+  return a === b ? 'tie' : a > b ? 'dragon' : 'tiger';
+}
+/** 한 베팅의 돌려받는 총액 (원금 포함) */
+export function dragonPayout(side: DragonSide, amount: number, winner: DragonSide): number {
+  if (side === winner) return amount + amount * DRAGON_PAY[side];
+  if (winner === 'tie') return Math.floor(amount / 2);
+  return 0;
+}
+
+// ───────── 비디오 포커 (잭스 오어 베터) ─────────
+export type PokerHand = 'royal' | 'sflush' | 'four' | 'full' | 'flush' | 'straight' | 'three' | 'twopair' | 'jacks' | 'none';
+/** 돌려받는 배수 (원금 포함). 8/5 페이테이블(환수율 약 97%) · 로열은 800배 */
+export const VPOKER_PAY: Record<PokerHand, number> = { royal: 800, sflush: 50, four: 25, full: 8, flush: 5, straight: 4, three: 3, twopair: 2, jacks: 1, none: 0 };
+export const VPOKER_NAME: Record<PokerHand, string> = {
+  royal: '로열 플러시', sflush: '스트레이트 플러시', four: '포카드', full: '풀하우스', flush: '플러시',
+  straight: '스트레이트', three: '트리플', twopair: '투페어', jacks: '잭 이상 원페어', none: '노 페어',
+};
+export const VPOKER_ORDER: PokerHand[] = ['royal', 'sflush', 'four', 'full', 'flush', 'straight', 'three', 'twopair', 'jacks'];
+
+export function pokerHand(cards: Card[]): PokerHand {
+  const rs = cards.map((c) => c.r).sort((a, b) => a - b);
+  const flush = cards.every((c) => c.s === cards[0].s);
+  const uniq = [...new Set(rs)];
+  const wheel = uniq.length === 5 && rs.join() === '2,3,4,5,14';
+  const straight = uniq.length === 5 && (rs[4] - rs[0] === 4 || wheel);
+  if (straight && flush) return rs[0] === 10 ? 'royal' : 'sflush';
+  const counts = new Map<number, number>();
+  for (const r of rs) counts.set(r, (counts.get(r) ?? 0) + 1);
+  const groups = [...counts.values()].sort((a, b) => b - a);
+  if (groups[0] === 4) return 'four';
+  if (groups[0] === 3 && groups[1] === 2) return 'full';
+  if (flush) return 'flush';
+  if (straight) return 'straight';
+  if (groups[0] === 3) return 'three';
+  if (groups[0] === 2 && groups[1] === 2) return 'twopair';
+  if (groups[0] === 2) {
+    const pair = [...counts].find(([, n]) => n === 2)![0];
+    if (pair >= 11) return 'jacks';
+  }
+  return 'none';
+}
+
+export interface VpokerState {
+  /** 'deal' = 카드를 받고 고르는 중 */
+  phase: 'idle' | 'deal' | 'done';
+  bet: number;
+  cards: Card[];
+  held: boolean[];
+  hand: PokerHand | null;
+  won: number;
+}
+
+// ───────── 타워: 층마다 칸 중 하나(또는 여럿)에 함정, 안전한 칸을 밟고 올라간다 ─────────
+export type TowerLevel = 'easy' | 'mid' | 'hard';
+export const TOWER_FLOORS = 9;
+/** 층마다 칸 수와 함정 수 */
+export const TOWER_CFG: Record<TowerLevel, { cols: number; traps: number; name: string }> = {
+  easy: { cols: 4, traps: 1, name: '쉬움' },
+  mid: { cols: 3, traps: 1, name: '보통' },
+  hard: { cols: 3, traps: 2, name: '어려움' },
+};
+export const TOWER_EDGE = 0.97;
+/** floors층을 오른 뒤의 배수 */
+export function towerMultiplier(level: TowerLevel, floors: number): number {
+  if (floors <= 0) return 1;
+  const { cols, traps } = TOWER_CFG[level];
+  const p = Math.pow((cols - traps) / cols, floors);
+  return Math.floor((TOWER_EDGE / p) * 100) / 100;
+}
+export interface TowerState {
+  active: boolean;
+  bet: number;
+  level: TowerLevel;
+  /** 밟은 칸 (층 순서대로) */
+  path: number[];
+  /** 끝난 뒤 공개되는 층별 함정 위치 */
+  traps: number[][] | null;
+  multiplier: number;
+  result: 'win' | 'lose' | null;
+}

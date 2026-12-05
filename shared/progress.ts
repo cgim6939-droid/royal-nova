@@ -92,11 +92,12 @@ export interface Mission {
 export const GAME_LABEL: Record<GameId, string> = {
   roulette: '룰렛', craps: '크랩스', crash: '크래시', baccarat: '바카라', holdem: '텍사스 홀덤', blackjack: '블랙잭',
   hilo: '하이로우', sicbo: '식보', keno: '키노', mines: '마인스', slots: '슬롯머신', plinko: '플링코', horse: '경마', wheel: '머니 휠',
+  dragon: '드래곤 타이거', vpoker: '비디오 포커', tower: '타워',
 } as Record<GameId, string>;
 
 /** 한 판이 빨리 끝나는 게임은 목표 판 수를 늘린다 */
-const FAST: GameId[] = ['slots', 'plinko', 'mines', 'hilo', 'keno', 'blackjack'];
-const PLAYABLE: GameId[] = ['slots', 'plinko', 'mines', 'hilo', 'keno', 'blackjack', 'roulette', 'baccarat', 'craps', 'crash', 'horse', 'sicbo', 'holdem', 'wheel'];
+const FAST: GameId[] = ['slots', 'plinko', 'mines', 'hilo', 'keno', 'blackjack', 'vpoker', 'tower'];
+const PLAYABLE: GameId[] = ['slots', 'plinko', 'mines', 'hilo', 'keno', 'blackjack', 'roulette', 'baccarat', 'craps', 'crash', 'horse', 'sicbo', 'holdem', 'wheel', 'dragon', 'vpoker', 'tower'];
 
 export function missionText(m: Pick<Mission, 'k' | 'g' | 'target'>): string {
   const n = m.target.toLocaleString();
