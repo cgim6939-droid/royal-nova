@@ -14,9 +14,11 @@ export class Avatar {
   private bubbleTimer = 0;
   private lastPos: THREE.Vector3 | null = null;
   private speed = 0;
-  /** 원격 플레이어 보간용 목표 */
+  /** 원격 플레이어 보간용 목표 (가장 최근 받은 위치) */
   target = { x: 0, z: 0, rotY: 0 };
   moving = false;
+  /** 받은 위치 기록: 조금 늦게(INTERP_MS) 재생하면서 두 기록 사이를 이어 그린다 → 끊김 없이 일정한 속도 */
+  private snaps: { t: number; x: number; z: number; rotY: number }[] = [];
 
   constructor(name: string, look: Look, isMe: boolean) {
     this.figure = new Figure(look);
@@ -76,13 +78,15 @@ export class Avatar {
     this.figure.setOpacity(o);
   }
 
-  /** 실제 이동량으로 속도를 재서 걷기/달리기 동작을 고른다 */
-  animate(dt: number) {
+  /** 실제 이동량으로 속도를 재서 걷기/달리기 동작을 고른다 (knownSpeed를 주면 그걸 쓴다) */
+  animate(dt: number, knownSpeed?: number) {
     const p = this.root.position;
     const last = (this.lastPos ??= p.clone());
-    const inst = dt > 0 ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0;
+    const inst = knownSpeed ?? (dt > 0 ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0);
     last.copy(p);
-    this.speed += (Math.min(inst, 8) - this.speed) * (1 - Math.exp(-10 * dt));
+    // 프레임마다 흔들리는 측정값은 부드럽게, 멈출 땐 빨리
+    const rate = inst < this.speed ? 14 : 8;
+    this.speed += (Math.min(inst, 8) - this.speed) * (1 - Math.exp(-rate * dt));
     this.figure.update(dt, this.speed);
     if (this.bubbleTimer > 0) {
       this.bubbleTimer -= dt;
@@ -90,12 +94,57 @@ export class Avatar {
     }
   }
 
-  /** 원격 아바타: 서버가 보낸 위치로 부드럽게 따라가기 */
-  follow(dt: number) {
-    const k = 1 - Math.exp(-10 * dt);
-    this.root.position.x += (this.target.x - this.root.position.x) * k;
-    this.root.position.z += (this.target.z - this.root.position.z) * k;
-    this.root.rotation.y = lerpAngle(this.root.rotation.y, this.target.rotY, k);
+  /** 서버에서 새 위치를 받았을 때 */
+  pushSnapshot(x: number, z: number, rotY: number, now = performance.now()) {
+    this.target = { x, z, rotY };
+    const last = this.snaps[this.snaps.length - 1];
+    if (!last) {
+      this.snaps.push({ t: now - INTERP_MS, x: this.root.position.x, z: this.root.position.z, rotY: this.root.rotation.y });
+    } else if (now - last.t > 250) {
+      // 한동안 멈춰 있다가 다시 움직이면, 바로 직전까지 그 자리에 있었던 것으로 친다
+      this.snaps.push({ ...last, t: now - SEND_INTERVAL });
+    }
+    // 순간이동(멀리 떨어짐)은 보간하지 않는다
+    const ref = this.snaps[this.snaps.length - 1];
+    if (Math.hypot(x - ref.x, z - ref.z) > 5) this.snaps.length = 0;
+    this.snaps.push({ t: now, x, z, rotY });
+    while (this.snaps.length > 30) this.snaps.shift();
+  }
+
+  /** 원격 아바타: INTERP_MS 전 시점의 위치를 두 기록 사이에서 이어 그린다 */
+  follow(dt: number, now = performance.now()) {
+    const s = this.snaps;
+    if (s.length === 0) {
+      const k = 1 - Math.exp(-10 * dt);
+      this.root.position.x += (this.target.x - this.root.position.x) * k;
+      this.root.position.z += (this.target.z - this.root.position.z) * k;
+      this.root.rotation.y = lerpAngle(this.root.rotation.y, this.target.rotY, k);
+    } else {
+      const rt = now - INTERP_MS;
+      while (s.length > 2 && s[1].t <= rt) s.shift();
+      const a = s[0];
+      const b = s[1];
+      let x: number, z: number, r: number;
+      if (!b || rt <= a.t) {
+        ({ x, z } = a);
+        r = a.rotY;
+      } else if (rt >= b.t) {
+        // 다음 기록이 아직 안 왔으면 마지막 속도로 아주 잠깐만 이어간다
+        const over = Math.min(rt - b.t, 120) / Math.max(1, b.t - a.t);
+        x = b.x + (b.x - a.x) * over;
+        z = b.z + (b.z - a.z) * over;
+        r = b.rotY;
+      } else {
+        const k = (rt - a.t) / (b.t - a.t);
+        x = a.x + (b.x - a.x) * k;
+        z = a.z + (b.z - a.z) * k;
+        r = lerpAngle(a.rotY, b.rotY, k);
+      }
+      this.root.position.x = x;
+      this.root.position.z = z;
+      // 방향은 살짝 부드럽게 (급회전 튐 방지)
+      this.root.rotation.y = lerpAngle(this.root.rotation.y, r, 1 - Math.exp(-18 * dt));
+    }
     this.animate(dt);
   }
 
@@ -107,6 +156,10 @@ export class Avatar {
     this.figure.dispose();
   }
 }
+
+const SEND_INTERVAL = 1000 / 12;
+/** 원격 플레이어를 이만큼 늦게 그린다 (전송 간격 + 여유) */
+const INTERP_MS = 130;
 
 export function lerpAngle(a: number, b: number, t: number): number {
   let d = (b - a) % (Math.PI * 2);

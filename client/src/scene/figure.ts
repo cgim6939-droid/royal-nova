@@ -524,31 +524,49 @@ export class Figure {
     dt = Math.min(dt, 0.1);
     if (!Number.isFinite(speed)) speed = 0;
     this.time += dt;
-    const moving = speed > 0.15;
-    this.walk += ((moving ? Math.min(speed / 3.2, 1.7) : 0) - this.walk) * (1 - Math.exp(-8 * dt));
+    const moving = speed > 0.12;
+    // a: 걷기 정도(0~1), run: 달리기 정도(0~1)
+    const aGoal = moving ? Math.min(1, speed / 2.2) : 0;
+    this.walk += (aGoal - this.walk) * (1 - Math.exp(-(moving ? 9 : 6) * dt));
     const a = this.walk;
-    if (moving) this.phase += dt * (3.2 + speed * 1.55);
+    const run = Math.min(1, Math.max(0, (speed - 3.4) / 2));
+    // 한 걸음 길이(m)에 맞춰 걸음 수를 정해서 발이 미끄러지지 않게: 한 주기(2π) = 두 걸음
+    const stride = 0.92 + run * 0.45;
+    if (moving) this.phase += dt * (speed * Math.PI) / stride;
+    else this.phase += dt * 2; // 멈출 때 다리가 중립으로 돌아오는 동안만
     const p = this.phase;
     const sin = Math.sin(p);
-    const run = Math.max(0, a - 1);
+    const cos = Math.cos(p);
+    // 다리를 앞뒤로 벌리는 각: 보폭 ≈ 2·다리길이·sin(각)
+    const legA = Math.min(0.72, Math.asin(Math.min(0.9, stride / 1.7))) * a;
 
-    // 기본: 걷기 / 서 있기
+    // 다리: 엉덩이 → 무릎(공중에 뜬 다리를 접음) → 발목(뒤꿈치 착지 때 발끝 들고, 뗄 때 발끝 내림)
+    const kneeSwing = (0.75 + run * 0.85) * a;
+    const legs: ['l' | 'r', number][] = [['l', 0], ['r', Math.PI]];
+    for (const [side, off] of legs) {
+      const ls = Math.sin(p + off);
+      const lc = Math.cos(p + off);
+      this.set(`${side}Hip`, ls * legA + run * 0.12 * a, 0, side === 'l' ? -0.02 : 0.02);
+      this.set(`${side}Knee`, -(Math.max(0, lc) * kneeSwing + 0.08 * a + run * 0.15 * Math.max(0, -ls) * a));
+      this.set(`${side}Foot`, (0.22 * Math.max(0, ls) - 0.3 * Math.max(0, -Math.sin(p + off - 0.5))) * a + Math.max(0, lc) * 0.15 * a);
+    }
+
+    // 팔: 다리와 반대로, 뒤로 갈 때 팔꿈치를 조금 더 굽힌다
     const breathe = Math.sin(this.time * 2.1) * 0.02;
-    this.set('lHip', sin * 0.55 * a, 0, -0.02);
-    this.set('rHip', -sin * 0.55 * a, 0, 0.02);
-    this.set('lKnee', -Math.max(0, Math.sin(p + 1.7)) * (0.9 + run * 0.6) * a);
-    this.set('rKnee', -Math.max(0, Math.sin(p + 1.7 + Math.PI)) * (0.9 + run * 0.6) * a);
-    this.set('lFoot', Math.max(0, -Math.sin(p + 0.4)) * 0.3 * a);
-    this.set('rFoot', Math.max(0, Math.sin(p + 0.4)) * 0.3 * a);
-    this.set('lShoulder', -sin * 0.55 * a + breathe, 0, -0.09 - (1 - a) * 0.02);
-    this.set('rShoulder', sin * 0.55 * a + breathe, 0, 0.09 + (1 - a) * 0.02);
-    this.set('lElbow', 0.2 + 0.35 * a + run * 0.8);
-    this.set('rElbow', 0.2 + 0.35 * a + run * 0.8);
+    const armA = (0.32 + run * 0.55) * a;
+    this.set('lShoulder', -sin * armA + breathe, 0, -0.09 - (1 - a) * 0.02);
+    this.set('rShoulder', sin * armA + breathe, 0, 0.09 + (1 - a) * 0.02);
+    const elbowBase = 0.18 + 0.2 * a + run * 0.9;
+    this.set('lElbow', elbowBase + Math.max(0, sin) * 0.25 * a);
+    this.set('rElbow', elbowBase + Math.max(0, -sin) * 0.25 * a);
     this.set('lHand');
     this.set('rHand');
-    this.set('spine', -0.04 * a - run * 0.12 + breathe * 0.5, -sin * 0.12 * a);
-    this.set('hips', 0, sin * 0.09 * a);
-    this.set('neck', 0.03 * a);
+
+    // 몸통: 골반은 다리 따라 돌고 좌우로 기울며, 가슴은 반대로 돌아 균형을 잡는다. 달리면 앞으로 숙인다
+    const idleSway = Math.sin(this.time * 0.8) * 0.025 * (1 - a); // 서 있을 때 체중 이동
+    this.set('hips', 0, sin * 0.14 * a, cos * 0.045 * a + idleSway);
+    this.set('spine', -0.03 * a - run * 0.16 + breathe * 0.5, -sin * 0.22 * a, -cos * 0.03 * a - idleSway * 0.6);
+    this.set('neck', 0.02 * a + run * 0.1);
 
     // 가만히 있을 때 가끔 주변을 둘러본다
     this.gaze.next -= dt;
@@ -556,8 +574,9 @@ export class Figure {
       this.gaze = { yaw: (Math.random() - 0.5) * 0.9, pitch: (Math.random() - 0.4) * 0.25, next: 2 + Math.random() * 4 };
     }
     const look = 1 - a;
-    this.set('head', this.gaze.pitch * look, this.gaze.yaw * look, 0);
-    this.bodyLift = Math.abs(Math.cos(p)) * 0.035 * a + run * 0.03 * Math.abs(Math.cos(p));
+    this.set('head', this.gaze.pitch * look + Math.cos(p * 2) * 0.025 * a, this.gaze.yaw * look + sin * 0.08 * a, 0);
+    // 한 걸음마다 두 번: 다리가 모일 때 가장 높고, 벌어질 때 낮다
+    this.bodyLift = (Math.abs(cos) - 0.5) * (0.045 + run * 0.05) * a + run * 0.02 * a;
 
     // 폰 보기: 오른손을 들어 화면을 본다
     if (this.phoneOn) {
@@ -634,7 +653,7 @@ export class Figure {
       g.rotation.y += (e.y - g.rotation.y) * damp;
       g.rotation.z += (e.z - g.rotation.z) * damp;
     }
-    this.j.hips.position.y = 0.93 + this.bodyLift - 0.015 * a;
+    this.j.hips.position.y = 0.93 + this.bodyLift - 0.012 * a;
     const breath = 1 + Math.sin(this.time * 2.1) * 0.012;
     this.j.spine.scale.set(1 + (breath - 1) * 0.5, breath, 1 + (breath - 1));
   }

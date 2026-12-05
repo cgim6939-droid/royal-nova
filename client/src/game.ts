@@ -208,7 +208,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       case 'moved': {
         const p = players.get(msg.id);
         if (!p || msg.id === welcome.you) break;
-        p.avatar.target = { x: msg.x, z: msg.z, rotY: msg.rotY };
+        p.avatar.pushSnapshot(msg.x, msg.z, msg.rotY);
         p.avatar.moving = msg.moving;
         p.info.x = msg.x;
         p.info.z = msg.z;
@@ -320,9 +320,12 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     const pos = physics.move(dir.x * speed * dt, dir.z * speed * dt, dt);
     const moving = speed > 0.1;
     if (moving) facing = lerpAngle(facing, Math.atan2(-dir.x, -dir.z), 1 - Math.exp(-12 * dt));
+    const prevX = me.avatar.root.position.x, prevZ = me.avatar.root.position.z;
     me.avatar.root.position.set(pos.x, Math.max(0, pos.y), pos.z);
+    // 벽에 막히면 실제로 간 만큼만 걷는다
+    const actualSpeed = dt > 0 ? Math.min(speed, Math.hypot(pos.x - prevX, pos.z - prevZ) / dt) : 0;
     me.avatar.root.rotation.y = facing;
-    me.avatar.animate(dt);
+    me.avatar.animate(dt, actualSpeed);
     me.info.x = pos.x;
     me.info.z = pos.z;
 
