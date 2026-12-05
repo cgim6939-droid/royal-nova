@@ -1,0 +1,311 @@
+import * as THREE from 'three';
+import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { INTERACT_DISTANCE, TABLES, type TableSpot } from '../../shared/world.ts';
+import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
+import type { Net } from './net.ts';
+import { createWorld, isMobile } from './scene/world.ts';
+import { ClientPhysics } from './scene/physics.ts';
+import { CameraRig } from './scene/camera.ts';
+import { Avatar, lerpAngle } from './scene/avatar.ts';
+import { Input } from './scene/input.ts';
+import { Hud } from './ui/hud.ts';
+import { SicBoGame } from './games/sicbo.ts';
+import type { Phone } from './ui/phone.ts';
+import { profile } from './ui/profile.ts';
+import { sfx } from './ui/sound.ts';
+
+const WALK_SPEED = 3.2;
+const RUN_SPEED = 5.6;
+const SEND_HZ = 12;
+
+const $ = (id: string) => document.getElementById(id)!;
+
+/** 방에 들어가면 3D 카지노를 연다. 방을 나가면 페이지를 새로 불러 메뉴로 돌아간다. */
+export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welcome' }>, buffered: ServerMsg[], phone: Phone) {
+  $('menu').classList.add('hidden');
+  $('loading').classList.remove('hidden');
+
+  const container = $('app');
+  const world = await createWorld(container);
+  const physics = new ClientPhysics();
+  const meInfo = welcome.players.find((p) => p.id === welcome.you)!;
+  await physics.init(meInfo.x, meInfo.z);
+  const rig = new CameraRig(physics);
+
+  const labels = new CSS2DRenderer();
+  Object.assign(labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  container.appendChild(labels.domElement);
+
+  const hud = new Hud(net, welcome.you, welcome.room);
+  hud.onLeave = () => net.send({ t: 'room:leave' });
+
+  // ───────── 플레이어 ─────────
+  const players = new Map<string, { info: PlayerInfo; avatar: Avatar }>();
+  const addPlayer = (p: PlayerInfo) => {
+    players.get(p.id)?.avatar.dispose();
+    const avatar = new Avatar(p.nickname, p.look, p.id === welcome.you);
+    avatar.setPhone(p.phone);
+    avatar.root.position.set(p.x, 0, p.z);
+    avatar.root.rotation.y = p.rotY;
+    avatar.target = { x: p.x, z: p.z, rotY: p.rotY };
+    world.scene.add(avatar.root);
+    players.set(p.id, { info: p, avatar });
+  };
+  welcome.players.forEach(addPlayer);
+  const me = players.get(welcome.you)!;
+  const refreshHud = () => hud.setPlayers([...players.values()].map((p) => p.info));
+  refreshHud();
+
+  // ───────── 게임 ─────────
+  const sicbo = new SicBoGame(world.tables.get('sicbo')!, {
+    net,
+    me: () => welcome.you,
+    player: (id) => players.get(id)?.info,
+    toast: (t, k) => hud.toast(t, k),
+    setFocus: (p) => rig.setFocus(p),
+  }, world.models.get('die'));
+  sicbo.handle(welcome);
+
+  // ───────── 테이블 입장/퇴장 ─────────
+  let atTable: TableSpot | null = null;
+  const enterTable = (spot: TableSpot) => {
+    if (!spot.open || atTable) return;
+    atTable = spot;
+    input.enabled = false;
+    input.releaseAll();
+    document.body.classList.add('at-table');
+    const table = world.tables.get(spot.game)!;
+    // 식보는 던지는 사람 뒤(테이블 로컬 -x)에서 본다: 주사위가 화면 안쪽으로 날아가고, 좌우로 끌면 화면 좌우로 조준된다
+    const side = new THREE.Vector3(-1, 0, 0).applyQuaternion(table.quaternion);
+    rig.setTable({ center: table.position.clone(), side, focus: null });
+    sicbo.setOpen(true);
+    updateSafeArea();
+    hud.setPrompt(null);
+  };
+  const leaveTable = () => {
+    if (!atTable) return;
+    atTable = null;
+    input.enabled = true;
+    document.body.classList.remove('at-table');
+    sicbo.setOpen(false);
+    rig.setSafeArea(0, 0);
+    rig.setTable(null);
+  };
+  $('sicbo-exit').onclick = leaveTable;
+
+  const updateSafeArea = () => {
+    if (!atTable) return;
+    const r = $('sicbo-panel').getBoundingClientRect();
+    const bottomSheet = r.width > innerWidth * 0.9;
+    rig.setSafeArea(bottomSheet ? 0 : innerWidth - r.left, bottomSheet ? innerHeight - r.top : 0);
+  };
+
+  let nearest: TableSpot | null = null;
+  const input = new Input(world.renderer.domElement, $('joystick'), {
+    look: (dx, dy) => rig.rotate(dx, dy),
+    zoom: (d) => rig.zoom(d),
+    interact: () => nearest && enterTable(nearest),
+    escape: () => leaveTable(),
+  });
+  hud.onPrompt = () => nearest && enterTable(nearest);
+  if (isMobile) $('help').classList.add('hidden');
+
+  // ───────── 폰 · 가방 · 꾸미기 ─────────
+  phone.onOpenChange = (open) => {
+    net.send({ t: 'phone', open });
+    me.avatar.setPhone(open);
+    $('act-phone').classList.toggle('on', open);
+    if (open) input.releaseAll();
+  };
+  if (phone.open) phone.onOpenChange(true);
+  $('act-phone').onclick = () => phone.toggle('home');
+  $('act-bag').onclick = () => phone.toggle('bag');
+  $('act-style').onclick = () => phone.toggle('style');
+  const pop = $('income-pop');
+  profile.onIncome((amount, offline) => {
+    const el = document.createElement('div');
+    el.className = 'pop';
+    el.textContent = `+${amount.toLocaleString()}${offline ? ' 💤' : ' 📱'}`;
+    el.style.left = `${Math.random() * 30}px`;
+    pop.appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+    sfx.coin();
+    if (offline) hud.toast(`💤 자리 비운 동안 사업으로 ${amount.toLocaleString()}칩 벌었어요`, 'big');
+  });
+
+  // ───────── 서버 메시지 ─────────
+  const handle = (msg: ServerMsg) => {
+    switch (msg.t) {
+      case 'playerJoined':
+        addPlayer(msg.player);
+        refreshHud();
+        break;
+      case 'playerLeft':
+        players.get(msg.id)?.avatar.dispose();
+        players.delete(msg.id);
+        refreshHud();
+        break;
+      case 'moved': {
+        const p = players.get(msg.id);
+        if (!p || msg.id === welcome.you) break;
+        p.avatar.target = { x: msg.x, z: msg.z, rotY: msg.rotY };
+        p.avatar.moving = msg.moving;
+        p.info.x = msg.x;
+        p.info.z = msg.z;
+        break;
+      }
+      case 'chips': {
+        const p = players.get(msg.id);
+        if (p) p.info.chips = msg.chips;
+        if (msg.id === welcome.you) profile.setChips(msg.chips);
+        refreshHud();
+        break;
+      }
+      case 'look': {
+        const p = players.get(msg.id);
+        if (p) {
+          p.info.look = msg.look;
+          p.avatar.setLook(msg.look);
+        }
+        break;
+      }
+      case 'phone':
+        players.get(msg.id)?.avatar.setPhone(msg.open);
+        break;
+      case 'chat': {
+        const p = players.get(msg.id);
+        hud.chat(msg.nickname, p?.info.color ?? '#333', msg.text);
+        p?.avatar.say(msg.text);
+        break;
+      }
+      case 'react':
+        players.get(msg.id)?.avatar.emote(msg.emoji);
+        break;
+      case 'system':
+        hud.system(msg.text);
+        break;
+      case 'error':
+        hud.toast(msg.message, 'bad');
+        break;
+      case 'room:left':
+        // 메뉴로: 주소의 ?room= 을 지우고 새로 불러온다 (자동 로그인됨)
+        location.href = location.pathname;
+        break;
+      case 'kicked':
+        showDisconnected(msg.message);
+        break;
+      default:
+        sicbo.handle(msg);
+    }
+  };
+  buffered.forEach(handle);
+  net.on(handle);
+  net.onClose = (reason) => showDisconnected(reason);
+
+  // ───────── 크기 ─────────
+  const resize = () => {
+    world.resize(innerWidth, innerHeight);
+    labels.setSize(innerWidth, innerHeight);
+    rig.resize(innerWidth, innerHeight);
+    updateSafeArea();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  // ───────── 루프 ─────────
+  const timer = new THREE.Timer();
+  timer.connect(document);
+  const fwd = new THREE.Vector3();
+  let sendTimer = 0;
+  let lastSent = { x: NaN, z: NaN, rotY: NaN, moving: false };
+  let facing = me.info.rotY;
+
+  $('loading').classList.add('hidden');
+  // 테스트·디버그용: 콘솔에서 내 위치 확인
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene };
+
+  world.renderer.setAnimationLoop((now) => {
+    timer.update(now);
+    const dt = Math.min(Math.max(timer.getDelta(), 0), 0.1); // 프레임이 떨어져도 너무 느려지지 않게
+
+    // 내 아바타 이동: 카메라가 보는 방향 기준
+    const mv = hud.typing ? { x: 0, y: 0, run: false } : input.poll();
+    rig.forward(fwd);
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const dir = new THREE.Vector3().addScaledVector(right, mv.x).addScaledVector(fwd, mv.y);
+    const mag = Math.min(1, dir.length());
+    const speed = (mv.run ? RUN_SPEED : WALK_SPEED) * mag;
+    if (mag > 0.01) dir.normalize();
+    const pos = physics.move(dir.x * speed * dt, dir.z * speed * dt, dt);
+    const moving = speed > 0.1;
+    if (moving) facing = lerpAngle(facing, Math.atan2(-dir.x, -dir.z), 1 - Math.exp(-12 * dt));
+    me.avatar.root.position.set(pos.x, Math.max(0, pos.y), pos.z);
+    me.avatar.root.rotation.y = facing;
+    me.avatar.animate(dt);
+    me.info.x = pos.x;
+    me.info.z = pos.z;
+
+    sendTimer += dt;
+    if (sendTimer >= 1 / SEND_HZ) {
+      sendTimer = 0;
+      const changed = Math.abs(pos.x - lastSent.x) > 0.01 || Math.abs(pos.z - lastSent.z) > 0.01 || Math.abs(facing - lastSent.rotY) > 0.02 || moving !== lastSent.moving;
+      if (changed) {
+        lastSent = { x: pos.x, z: pos.z, rotY: facing, moving };
+        net.send({ t: 'move', x: round(pos.x), z: round(pos.z), rotY: round(facing), moving });
+      }
+    }
+
+    for (const [id, p] of players) if (id !== welcome.you) p.avatar.follow(dt);
+
+    // 가까운 테이블 안내
+    if (!atTable) {
+      nearest = null;
+      let best = INTERACT_DISTANCE;
+      for (const t of TABLES) {
+        const d = distanceToTable(t, pos.x, pos.z);
+        if (d < best) { best = d; nearest = t; }
+      }
+      if (nearest) {
+        hud.setPrompt(
+          nearest.open ? `${isMobile ? '탭해서' : 'E ·'} ${nearest.name} 하기` : `${nearest.name} · 곧 오픈`,
+          !nearest.open,
+        );
+      } else hud.setPrompt(null);
+    }
+
+    rig.update(dt, me.avatar.root.position);
+    world.update(dt, [...players.values()].map((p) => p.avatar.root.position));
+    me.avatar.setOpacity(rig.avatarOpacity);
+    sicbo.update(dt);
+
+    // 먼 테이블 간판은 흐리게
+    for (const [, g] of world.tables) {
+      const d = g.position.distanceTo(rig.camera.position);
+      const sign = g.children.find((c) => (c as { element?: HTMLElement }).element) as { element: HTMLElement } | undefined;
+      if (sign) sign.element.style.opacity = String(THREE.MathUtils.clamp(1.6 - d / 16, 0, 1));
+    }
+
+    world.render(rig.camera);
+    labels.render(world.scene, rig.camera);
+  });
+}
+
+/** 테이블 가장자리까지 거리 (회전 고려) */
+function distanceToTable(t: TableSpot, x: number, z: number): number {
+  const c = Math.cos(-t.rotY), s = Math.sin(-t.rotY);
+  const lx = (x - t.x) * c - (z - t.z) * s;
+  const lz = (x - t.x) * s + (z - t.z) * c;
+  const dx = Math.max(0, Math.abs(lx) - t.w / 2);
+  const dz = Math.max(0, Math.abs(lz) - t.d / 2);
+  return Math.hypot(dx, dz);
+}
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+
+function showDisconnected(reason: string) {
+  $('hud').classList.add('hidden');
+  $('sicbo-panel').classList.add('hidden');
+  $('disconnected-text').textContent = reason;
+  $('disconnected').classList.remove('hidden');
+}

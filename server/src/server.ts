@@ -1,0 +1,334 @@
+// 게임 서버: 연결마다 [로그인 전 → 로비 → 방 안] 상태를 거친다.
+// HTTP로는 빌드된 클라이언트 정적 파일을 제공한다.
+
+import { createServer, type Server } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { MAX_PLAYERS, type AccountInfo, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
+import { INCOME_TICK_MS, incomePerTick } from '../../shared/economy.ts';
+import { SLOTS } from '../../shared/items.ts';
+import { AccountStore, type Account } from './db.ts';
+import { Room } from './room.ts';
+import { initPhysics } from './physics/dice.ts';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 O/0, I/1 제외
+const MAX_LOGIN_FAILS = 5;
+const LOCKOUT_MS = 30_000;
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
+  '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.json': 'application/json',
+};
+
+interface Conn {
+  ws: WebSocket;
+  account: Account | null;
+  token: string | null;
+  room: Room | null;
+  playerId: string | null;
+}
+
+export interface GameServer {
+  port: number;
+  close(): Promise<void>;
+}
+
+export async function startServer(opts: { port: number; dbFile: string; staticDir?: string; incomeTickMs?: number }): Promise<GameServer> {
+  await initPhysics();
+  const store = new AccountStore(opts.dbFile);
+  const rooms = new Map<string, Room>();
+  /** 계정 하나당 연결 하나 */
+  const online = new Map<number, Conn>();
+  const conns = new Set<Conn>();
+  /** 아이디별 로그인 실패 기록 (무차별 대입 방지) */
+  const fails = new Map<string, { count: number; until: number }>();
+
+  const send = (c: Conn, m: ServerMsg) => c.ws.readyState === c.ws.OPEN && c.ws.send(JSON.stringify(m));
+  const tickMs = opts.incomeTickMs ?? INCOME_TICK_MS;
+  const tickStart = Date.now();
+  const nextIncomeIn = () => tickMs - ((Date.now() - tickStart) % tickMs);
+  const accountInfo = (a: Account): AccountInfo => {
+    const p = store.profile(a.id);
+    return {
+      username: p.username, nickname: p.nickname, chips: p.chips, look: p.look, inventory: p.inventory,
+      businesses: p.businesses, income: incomePerTick(p.businesses), nextIncomeIn: nextIncomeIn(),
+    };
+  };
+  /** 칩이나 프로필이 바뀌면 본인에게 새 프로필을, 방에는 칩·외형을 알린다 */
+  const refresh = (c: Conn, lookChanged = false) => {
+    if (!c.account) return;
+    const info = accountInfo(c.account);
+    send(c, { t: 'profile', account: info });
+    c.room?.syncChips(c.account.id, info.chips);
+    if (lookChanged) c.room?.setLook(c.account.id, info.look);
+  };
+
+  const roomList = () =>
+    [...rooms.values()]
+      .filter((r) => r.size > 0)
+      .map((r) => r.summary())
+      .sort((a, b) => b.players - a.players || a.name.localeCompare(b.name));
+
+  /** 로비에 있는 사람 모두에게 방 목록을 다시 보낸다 */
+  const pushRooms = () => {
+    const msg: ServerMsg = { t: 'lobby:rooms', rooms: roomList() };
+    for (const c of conns) if (c.account && !c.room) send(c, msg);
+  };
+
+  function newCode(): string {
+    for (;;) {
+      let c = '';
+      for (let i = 0; i < 4; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      if (!rooms.has(c)) return c;
+    }
+  }
+
+  function signedIn(c: Conn, account: Account, token: string) {
+    // 같은 계정이 다른 곳에 접속해 있으면 그쪽을 내보낸다
+    const prev = online.get(account.id);
+    if (prev && prev !== c) {
+      send(prev, { t: 'kicked', message: '다른 곳에서 같은 계정으로 로그인했어요' });
+      leaveRoom(prev);
+      prev.account = null;
+      prev.ws.close(4000, '다른 곳에서 로그인했어요');
+    }
+    online.set(account.id, c);
+    c.account = account;
+    c.token = token;
+    const away = store.claimOffline(account.id);
+    send(c, { t: 'auth:ok', token, account: accountInfo(account) });
+    send(c, { t: 'lobby:rooms', rooms: roomList() });
+    if (away > 0) send(c, { t: 'income', amount: away, chips: store.getChips(account.id), nextIncomeIn: nextIncomeIn(), offline: true });
+  }
+
+  function enterRoom(c: Conn, room: Room) {
+    const result = room.join(c.ws, c.account!.id, c.account!.nickname, store.profile(c.account!.id).look);
+    if (typeof result === 'string') {
+      send(c, { t: 'lobby:error', message: result });
+      cleanup(room);
+      return;
+    }
+    c.room = room;
+    c.playerId = result.id;
+    pushRooms();
+  }
+
+  function leaveRoom(c: Conn) {
+    if (!c.room || !c.playerId) return;
+    const room = c.room;
+    room.leave(c.playerId, c.ws);
+    c.room = null;
+    c.playerId = null;
+    cleanup(room);
+    pushRooms();
+  }
+
+  /** 빈 방은 진행 중인 게임이 끝나면 닫는다 */
+  function cleanup(room: Room) {
+    if (room.size > 0 || rooms.get(room.code) !== room) return;
+    if (room.canClose()) {
+      room.dispose();
+      rooms.delete(room.code);
+      pushRooms();
+    } else {
+      setTimeout(() => cleanup(room), 5000);
+    }
+  }
+
+  function createRoom(c: Conn, name: string, maxPlayers: number, password: string): Room {
+    const room = new Room(newCode(), name, maxPlayers, password, c.account!.nickname, store);
+    rooms.set(room.code, room);
+    return room;
+  }
+
+  function handle(c: Conn, msg: ClientMsg) {
+    // ───── 로그인 전 ─────
+    if (!c.account) {
+      if (msg.t === 'auth:register') {
+        const r = store.register(String(msg.username ?? ''), String(msg.password ?? ''), String(msg.nickname ?? ''));
+        if (typeof r === 'string') return send(c, { t: 'auth:error', message: r });
+        return signedIn(c, r, store.createSession(r.id));
+      }
+      if (msg.t === 'auth:login') {
+        const key = String(msg.username ?? '').trim().toLowerCase();
+        const f = fails.get(key);
+        if (f && f.until > Date.now()) {
+          return send(c, { t: 'auth:error', message: `로그인 시도가 너무 많아요. ${Math.ceil((f.until - Date.now()) / 1000)}초 뒤에 다시 해주세요` });
+        }
+        const r = store.login(key, String(msg.password ?? ''));
+        if (typeof r === 'string') {
+          const count = (f?.count ?? 0) + 1;
+          fails.set(key, { count: count >= MAX_LOGIN_FAILS ? 0 : count, until: count >= MAX_LOGIN_FAILS ? Date.now() + LOCKOUT_MS : 0 });
+          return send(c, { t: 'auth:error', message: r });
+        }
+        fails.delete(key);
+        return signedIn(c, r, store.createSession(r.id));
+      }
+      if (msg.t === 'auth:resume') {
+        const a = typeof msg.token === 'string' ? store.resume(msg.token) : null;
+        if (!a) return send(c, { t: 'auth:error', message: '' }); // 조용히 로그인 화면으로
+        return signedIn(c, a, msg.token);
+      }
+      return;
+    }
+
+    // ───── 로그인 후 ─────
+    if (msg.t === 'auth:logout') {
+      leaveRoom(c);
+      store.touch(c.account.id);
+      if (c.token) store.endSession(c.token);
+      online.delete(c.account.id);
+      c.account = null;
+      c.token = null;
+      return send(c, { t: 'auth:loggedOut' });
+    }
+
+    // ───── 프로필 · 상점 · 사업 (로비와 방 어디서나) ─────
+    const fail = (err: string | null) => {
+      if (err) send(c, { t: 'profile:error', message: err });
+      return err;
+    };
+    switch (msg.t) {
+      case 'profile:appearance':
+        if (!fail(store.setAppearance(c.account.id, msg.appearance))) refresh(c, true);
+        return;
+      case 'shop:buy':
+        if (!fail(store.buyItem(c.account.id, String(msg.item)))) refresh(c);
+        return;
+      case 'inv:equip':
+        if (!SLOTS.includes(msg.slot)) return void fail('잘못된 칸이에요');
+        if (!fail(store.equip(c.account.id, msg.slot, msg.item === null ? null : String(msg.item)))) refresh(c, true);
+        return;
+      case 'biz:buy':
+        if (!fail(store.buyBusiness(c.account.id, String(msg.id)))) refresh(c);
+        return;
+    }
+
+    // ───── 로비 ─────
+    if (!c.room) {
+      if (msg.t === 'lobby:create') {
+        const o = msg.options ?? ({} as never);
+        const name = String(o.name ?? '').trim().slice(0, 20) || `${c.account.nickname}의 카지노`;
+        const max = Math.round(Number(o.maxPlayers));
+        const maxPlayers = Number.isFinite(max) ? Math.min(MAX_PLAYERS, Math.max(2, max)) : MAX_PLAYERS;
+        const password = String(o.password ?? '').slice(0, 20);
+        return enterRoom(c, createRoom(c, name, maxPlayers, password));
+      }
+      if (msg.t === 'lobby:join') {
+        const room = rooms.get(String(msg.code ?? '').trim().toUpperCase());
+        if (!room) return send(c, { t: 'lobby:error', message: '방이 없어졌어요' });
+        if (!room.checkPassword(msg.password)) {
+          return send(c, { t: 'lobby:error', message: msg.password ? '비밀번호가 틀렸어요' : '비밀번호를 입력하세요', needPassword: true });
+        }
+        return enterRoom(c, room);
+      }
+      if (msg.t === 'lobby:quick') {
+        const open = [...rooms.values()]
+          .filter((r) => r.checkPassword(undefined) && r.size > 0 && r.size < r.maxPlayers)
+          .sort((a, b) => b.size - a.size)[0];
+        return enterRoom(c, open ?? createRoom(c, `${c.account.nickname}의 카지노`, MAX_PLAYERS, ''));
+      }
+      return;
+    }
+
+    // ───── 방 안 ─────
+    if (msg.t === 'room:leave') {
+      leaveRoom(c);
+      send(c, { t: 'room:left' });
+      send(c, { t: 'profile', account: accountInfo(c.account) });
+      send(c, { t: 'lobby:rooms', rooms: roomList() });
+      return;
+    }
+    if (c.playerId) c.room.handle(c.playerId, msg);
+  }
+
+  // ───── HTTP (정적 파일) ─────
+  const http: Server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname === '/health') {
+      res.end(JSON.stringify({ ok: true, rooms: rooms.size, online: online.size }));
+      return;
+    }
+    const dir = opts.staticDir;
+    if (!dir) {
+      res.writeHead(404).end();
+      return;
+    }
+    const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+    let file = join(dir, rel || 'index.html');
+    if (!file.startsWith(dir)) {
+      res.writeHead(403).end();
+      return;
+    }
+    try {
+      if (!(await stat(file)).isFile()) file = join(dir, 'index.html');
+    } catch {
+      file = join(dir, 'index.html');
+    }
+    try {
+      const body = await readFile(file);
+      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('클라이언트가 아직 빌드되지 않았어요. 개발 중이면 Vite 주소(5173/5174)를 여세요.');
+    }
+  });
+
+  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024 });
+  wss.on('connection', (ws) => {
+    const c: Conn = { ws, account: null, token: null, room: null, playerId: null };
+    conns.add(c);
+    ws.on('message', (raw) => {
+      let msg: ClientMsg;
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (typeof msg !== 'object' || msg === null || typeof msg.t !== 'string') return;
+      try {
+        handle(c, msg);
+      } catch (e) {
+        console.error('메시지 처리 오류', msg.t, e);
+      }
+    });
+    ws.on('close', () => {
+      conns.delete(c);
+      leaveRoom(c);
+      if (c.account && online.get(c.account.id) === c) {
+        online.delete(c.account.id);
+        store.touch(c.account.id);
+      }
+    });
+  });
+
+  // ───── 사업 수익: 접속 중인 모든 사람에게 10초마다 ─────
+  const incomeTimer = setInterval(() => {
+    for (const c of online.values()) {
+      if (!c.account) continue;
+      const amount = store.incomePerTick(c.account.id);
+      store.touch(c.account.id);
+      if (amount <= 0) continue;
+      const chips = store.credit(c.account.id, amount);
+      send(c, { t: 'income', amount, chips, nextIncomeIn: tickMs });
+      c.room?.syncChips(c.account.id, chips);
+    }
+  }, tickMs);
+
+  await new Promise<void>((r) => http.listen(opts.port, r));
+  const addr = http.address();
+  return {
+    port: typeof addr === 'object' && addr ? addr.port : opts.port,
+    close: () =>
+      new Promise((r) => {
+        clearInterval(incomeTimer);
+        for (const room of rooms.values()) room.dispose();
+        for (const c of conns) c.ws.terminate();
+        wss.close();
+        http.close(() => r());
+      }),
+  };
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+server/data/
+*.log
+tools/blender/previews/
+
+.vercel
+.env*
+.claude/
+*.db

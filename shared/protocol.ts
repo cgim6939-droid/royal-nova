@@ -1,0 +1,121 @@
+// 클라이언트 ↔ 서버 메시지 형식 (JSON over WebSocket)
+
+import type { DiceFrame } from './dice';
+import type { SicBoBet } from './sicbo';
+import type { Appearance, Look, Slot } from './look';
+
+export const MAX_PLAYERS = 8;
+export const START_CHIPS = 1000;
+export const REFILL_CHIPS = 1000;
+
+export interface PlayerInfo {
+  id: string;
+  nickname: string;
+  chips: number;
+  color: string;
+  x: number;
+  z: number;
+  rotY: number;
+  look: Look;
+  phone: boolean;
+}
+
+export interface AccountInfo {
+  username: string;
+  nickname: string;
+  chips: number;
+  look: Look;
+  inventory: string[];
+  /** 사업 id → 레벨 */
+  businesses: Record<string, number>;
+  /** 10초마다 들어오는 수익 */
+  income: number;
+  /** 다음 수익까지 남은 ms */
+  nextIncomeIn: number;
+}
+
+/** 로비 방 목록에 보이는 정보 (비밀번호는 절대 보내지 않음) */
+export interface RoomSummary {
+  code: string;
+  name: string;
+  host: string;
+  players: number;
+  maxPlayers: number;
+  locked: boolean;
+}
+
+export interface CreateRoomOptions {
+  name: string;
+  maxPlayers: number;
+  /** 비워두면 공개 방 */
+  password: string;
+}
+
+export interface SicBoState {
+  phase: 'betting' | 'rolling' | 'result';
+  /** 베팅 단계에서 자동으로 던지기까지 남은 ms (베팅이 있을 때만) */
+  autoThrowAt: number | null;
+  bets: { playerId: string; bet: SicBoBet }[];
+  lastDice: number[] | null;
+  history: number[][];
+}
+
+export type ClientMsg =
+  // 계정
+  | { t: 'auth:register'; username: string; password: string; nickname: string }
+  | { t: 'auth:login'; username: string; password: string }
+  | { t: 'auth:resume'; token: string }
+  | { t: 'auth:logout' }
+  // 로비
+  | { t: 'lobby:create'; options: CreateRoomOptions }
+  | { t: 'lobby:join'; code: string; password?: string }
+  | { t: 'lobby:quick' }
+  // 프로필·경제 (로비와 방 어디서나)
+  | { t: 'profile:appearance'; appearance: Appearance }
+  | { t: 'shop:buy'; item: string }
+  | { t: 'inv:equip'; slot: Slot; item: string | null }
+  | { t: 'biz:buy'; id: string }
+  | { t: 'phone'; open: boolean }
+  // 방 안
+  | { t: 'room:leave' }
+  | { t: 'move'; x: number; z: number; rotY: number; moving: boolean }
+  | { t: 'chat'; text: string }
+  | { t: 'gift'; to: string; amount: number }
+  | { t: 'refill' }
+  | { t: 'react'; emoji: string }
+  | { t: 'sicbo:bet'; bet: SicBoBet }
+  | { t: 'sicbo:clear' }
+  | { t: 'sicbo:throw'; power: number; aim: number };
+
+export type ServerMsg =
+  | { t: 'auth:ok'; token: string; account: AccountInfo }
+  | { t: 'auth:error'; message: string }
+  | { t: 'auth:loggedOut' }
+  | { t: 'lobby:rooms'; rooms: RoomSummary[] }
+  | { t: 'lobby:error'; message: string; needPassword?: boolean }
+  | { t: 'profile'; account: AccountInfo }
+  | { t: 'profile:error'; message: string }
+  | { t: 'income'; amount: number; chips: number; nextIncomeIn: number; offline?: boolean }
+  | { t: 'look'; id: string; look: Look }
+  | { t: 'phone'; id: string; open: boolean }
+  | { t: 'welcome'; you: string; room: RoomSummary; players: PlayerInfo[]; sicbo: SicBoState }
+  | { t: 'room:left' }
+  | { t: 'kicked'; message: string }
+  | { t: 'error'; message: string }
+  | { t: 'playerJoined'; player: PlayerInfo }
+  | { t: 'playerLeft'; id: string }
+  | { t: 'moved'; id: string; x: number; z: number; rotY: number; moving: boolean }
+  | { t: 'chips'; id: string; chips: number }
+  | { t: 'chat'; id: string; nickname: string; text: string }
+  | { t: 'system'; text: string }
+  | { t: 'react'; id: string; emoji: string }
+  | { t: 'sicbo:state'; state: SicBoState }
+  | {
+      t: 'sicbo:roll';
+      throwerId: string;
+      frames: DiceFrame[];
+      hz: number;
+      dice: number[];
+      /** 플레이어별 돌려받은 금액 */
+      payouts: Record<string, number>;
+    };

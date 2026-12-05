@@ -1,0 +1,10 @@
+# 게임 화면(client)만 배포한다. 계정 DB·로그·도구는 올리지 않는다.
+node_modules
+**/dist
+server/data
+*.log
+*.db
+tools
+.claude
+.env*
+.vercel

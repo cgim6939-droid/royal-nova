@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#07060b" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎲</text></svg>" />
+    <title>ROYAL NOVA · 친구들과 3D 카지노</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- 로그인 / 회원가입 -->
+    <section id="auth" class="screen hidden">
+      <form class="card login-card" id="auth-form" autocomplete="on">
+        <div class="logo">♛</div>
+        <h1>ROYAL NOVA</h1>
+        <p class="sub">가상 칩으로 친구들과 즐기는 3D 카지노</p>
+        <nav class="tabs" id="auth-tabs">
+          <button type="button" data-mode="login" class="on">로그인</button>
+          <button type="button" data-mode="register">회원가입</button>
+        </nav>
+        <label>아이디<input id="auth-id" name="username" maxlength="16" placeholder="영문 소문자·숫자·_ 3~16자" autocomplete="username" autocapitalize="off" spellcheck="false" /></label>
+        <label>비밀번호<input id="auth-pw" name="password" type="password" maxlength="64" placeholder="4자 이상" autocomplete="current-password" /></label>
+        <label class="register-only hidden">비밀번호 확인<input id="auth-pw2" type="password" maxlength="64" autocomplete="new-password" /></label>
+        <label class="register-only hidden">닉네임 <span class="hint">(게임에서 보이는 이름)</span><input id="auth-nick" maxlength="12" placeholder="최대 12자" autocomplete="nickname" /></label>
+        <button id="auth-submit" type="submit" class="primary">로그인</button>
+        <p id="auth-error" class="error"></p>
+        <p class="fine">실제 돈은 쓰이지 않아요. 칩은 게임 안에서만 쓰는 가상 화폐예요.</p>
+      </form>
+    </section>
+
+    <!-- 메뉴 (로비) -->
+    <section id="menu" class="hidden">
+      <div class="menu">
+        <header class="menu-top">
+          <div class="brand"><span>♛</span> ROYAL NOVA</div>
+          <button id="logout" class="small ghost">로그아웃</button>
+        </header>
+        <div class="hero card">
+          <div class="hero-stage" id="hero-stage"></div>
+          <div class="hero-info">
+            <div class="me" id="menu-nick"></div>
+            <div class="chips"><span class="chip-icon"></span><span id="menu-chips">0</span></div>
+            <div class="hero-income" id="menu-income"></div>
+            <div class="hero-btns">
+              <button class="small" id="menu-phone">📱 폰 열기</button>
+              <button class="small ghost" id="menu-style">👔 꾸미기</button>
+            </div>
+          </div>
+        </div>
+        <div class="menu-actions">
+          <button id="open-create" class="primary big-btn"><span>＋</span>방 만들기</button>
+          <button id="quick-join" class="big-btn"><span>⚡</span>빠른 입장</button>
+        </div>
+        <div class="list-head"><h3>열린 방</h3><span id="room-count" class="hint"></span></div>
+        <div id="room-list" class="room-list"></div>
+      </div>
+    </section>
+
+    <!-- 방 만들기 -->
+    <div id="create-modal" class="screen hidden">
+      <form class="card modal" id="create-form">
+        <h3>방 만들기</h3>
+        <label>방 이름<input id="create-name" maxlength="20" autocomplete="off" /></label>
+        <label>최대 인원<div class="seg" id="create-max"></div></label>
+        <label>비밀번호 <span class="hint">(비워두면 누구나 입장)</span><input id="create-pw" maxlength="20" autocomplete="off" placeholder="선택" /></label>
+        <p id="create-error" class="error"></p>
+        <div class="row"><button type="button" id="create-cancel" class="ghost">취소</button><button type="submit" class="primary">만들고 입장</button></div>
+      </form>
+    </div>
+
+    <!-- 비밀방 입장 -->
+    <div id="pw-modal" class="screen hidden">
+      <form class="card modal" id="pw-form">
+        <h3 id="pw-title">🔒 비밀번호</h3>
+        <input id="pw-input" type="password" maxlength="20" autocomplete="off" placeholder="방 비밀번호" />
+        <p id="pw-error" class="error"></p>
+        <div class="row"><button type="button" id="pw-cancel" class="ghost">취소</button><button type="submit" class="primary">입장</button></div>
+      </form>
+    </div>
+
+    <!-- 연결 끊김 -->
+    <div id="disconnected" class="screen hidden">
+      <div class="card modal">
+        <h3>연결이 끊겼어요</h3>
+        <p id="disconnected-text" class="sub"></p>
+        <div class="row"><button class="primary" onclick="location.href = location.pathname">메뉴로 돌아가기</button></div>
+      </div>
+    </div>
+
+    <div id="loading" class="screen"><div class="spinner"></div><p id="loading-text">접속 중…</p></div>
+
+    <!-- 게임 HUD -->
+    <div id="hud" class="hidden">
+      <div class="top-left card">
+        <div class="me"><span id="me-name"></span></div>
+        <div class="chips"><span class="chip-icon"></span><span id="me-chips">0</span></div>
+        <button id="refill" class="small hidden">칩 리필</button>
+        <div class="room-name" id="room-name"></div>
+        <div class="room-row">코드 <b id="room-code"></b><button id="invite" class="small ghost">초대 링크</button><button id="leave-room" class="small ghost">나가기</button></div>
+      </div>
+
+      <div class="top-right card" id="board">
+        <div class="board-title">순위</div>
+        <ol id="ranking"></ol>
+      </div>
+
+      <div id="prompt" class="prompt hidden"></div>
+
+      <div id="chat" class="chat">
+        <div id="chat-log" class="chat-log"></div>
+        <div class="chat-row">
+          <input id="chat-input" maxlength="200" placeholder="Enter로 채팅" autocomplete="off" />
+          <button id="react-toggle" class="small ghost" title="리액션">😀</button>
+        </div>
+        <div id="reactions" class="reactions hidden"></div>
+      </div>
+
+      <div id="toasts"></div>
+      <div class="actionbar">
+        <button id="act-phone" title="폰 (P)"><i>📱</i><span>폰</span><kbd>P</kbd></button>
+        <button id="act-bag" title="가방 (I)"><i>🎒</i><span>가방</span><kbd>I</kbd></button>
+        <button id="act-style" title="꾸미기"><i>👔</i><span>꾸미기</span></button>
+      </div>
+      <div id="income-pop" class="income-pop"></div>
+      <div id="joystick" class="joystick hidden"><div class="knob"></div></div>
+      <div class="help" id="help">WASD 이동 · Shift 달리기 · 드래그 시점 · 휠 확대 · E 게임 · P 폰 · I 가방</div>
+    </div>
+
+    <!-- 식보 패널 -->
+    <section id="sicbo-panel" class="panel hidden">
+      <header>
+        <h2>식보 <small>주사위 3개</small></h2>
+        <button id="sicbo-exit" class="small ghost">나가기 (Esc)</button>
+      </header>
+      <div id="sicbo-status" class="status"></div>
+      <div id="sicbo-history" class="history"></div>
+      <div class="amounts" id="sicbo-amounts"></div>
+      <nav class="tabs" id="sicbo-tabs"></nav>
+      <div class="bet-grid" id="sicbo-board"></div>
+      <div class="my-bets" id="sicbo-mybets"></div>
+      <div class="actions">
+        <button id="sicbo-clear" class="ghost">베팅 취소</button>
+        <button id="sicbo-throw" class="primary throw">
+          <span class="label">꾹 눌러서 던지기</span>
+          <span class="gauge"><span class="fill"></span></span>
+        </button>
+      </div>
+      <p class="fine">누르고 있으면 세기가 오르내려요. 손을 떼는 순간 던져요. 누른 채로 좌우로 끌면 방향을 조준해요.</p>
+    </section>
+
+    <!-- 선물 모달 -->
+    <div id="gift-modal" class="screen hidden">
+      <div class="card">
+        <h3 id="gift-title">칩 선물</h3>
+        <input id="gift-amount" type="number" min="1" step="1" placeholder="보낼 칩" />
+        <div class="row"><button id="gift-cancel" class="ghost">취소</button><button id="gift-send" class="primary">보내기</button></div>
+      </div>
+    </div>
+
+    <!-- 스마트폰 -->
+    <div id="phone" class="phone hidden"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

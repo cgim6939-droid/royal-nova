@@ -1,0 +1,96 @@
+// 카지노 홀 배치. 클라이언트(렌더링·충돌)와 서버(입장 위치)가 함께 쓴다.
+
+export type GameId =
+  | 'slots' | 'blackjack' | 'roulette' | 'holdem' | 'baccarat' | 'craps' | 'sicbo'
+  | 'hilo' | 'crash' | 'plinko' | 'keno' | 'horse' | 'mines';
+
+export interface TableSpot {
+  game: GameId;
+  name: string;
+  x: number;
+  z: number;
+  rotY: number;
+  /** 충돌 상자 크기 (회전 전 x, z) */
+  w: number;
+  d: number;
+  /** 지금 플레이 가능한지 */
+  open: boolean;
+}
+
+/** 카지노 실내 */
+export const HALL = { minX: -24, maxX: 24, minZ: -16, maxZ: 18, height: 7 };
+
+/** 정문: 홀 앞벽(z = HALL.maxZ) 가운데 뚫린 입구 */
+export const ENTRANCE = { x: 0, width: 5, height: 3.4 };
+
+/** 밖(광장)까지 포함한 걸어다닐 수 있는 범위 */
+export const WORLD = { minX: -34, maxX: 34, minZ: HALL.minZ, maxZ: 36 };
+
+/** 입장 위치: 카지노 앞 광장, 정문을 바라보며 시작 */
+export const SPAWN = { x: 0, z: 31 };
+
+/** 건물 앞면 두께 (z = HALL.maxZ 부터 바깥으로) */
+export const FACADE_DEPTH = 0.4;
+
+/** 바 (실내 왼쪽 벽) */
+export const BAR = { x: -21.6, z: 0, w: 0.9, d: 7 };
+/** 라운지 (실내 오른쪽 벽) */
+export const LOUNGE = { x: 22.2, z: 0 };
+
+/** 실내외 장식 위치 */
+export const PALMS: [number, number][] = [[-7, 23], [7, 23], [-19, 23], [19, 23], [-29, 31], [29, 31]];
+export const FOUNTAINS: [number, number][] = [[-14, 29.5], [14, 29.5]];
+export const LAMPS: [number, number][] = [[-10, 35.4], [10, 35.4], [-24, 35.4], [24, 35.4]];
+/** 레드카펫 양옆 벨벳 로프 */
+export const ROPE = { x: 2.4, z0: 19.2, z1: 27 };
+
+/** 딜러 자리가 있는 테이블 */
+export const DEALER_GAMES: GameId[] = ['roulette', 'craps', 'baccarat', 'holdem', 'blackjack', 'hilo', 'sicbo', 'keno', 'mines'];
+
+/** 테이블 뒤(로컬 -z) 딜러 위치 */
+export function dealerSpot(t: { x: number; z: number; rotY: number; d: number }) {
+  const off = -(t.d / 2 + 0.45);
+  return { x: t.x + Math.sin(t.rotY) * off, z: t.z + Math.cos(t.rotY) * off, rotY: t.rotY + Math.PI };
+}
+
+/** 정적인 축 정렬 장애물 (가운데 x,z / 크기 w,d / 높이 h) */
+export interface Obstacle { x: number; z: number; w: number; d: number; h: number }
+
+export const TABLES: TableSpot[] = [
+  // 뒷줄
+  { game: 'roulette', name: '룰렛', x: -16, z: -10, rotY: 0, w: 3.2, d: 2.2, open: false },
+  { game: 'craps', name: '크랩스', x: -8, z: -10, rotY: 0, w: 3.6, d: 2.0, open: false },
+  { game: 'crash', name: '크래시', x: 0, z: -12, rotY: 0, w: 5, d: 1.2, open: false },
+  { game: 'baccarat', name: '바카라', x: 8, z: -10, rotY: 0, w: 3.2, d: 2.0, open: false },
+  { game: 'holdem', name: '텍사스 홀덤', x: 16, z: -10, rotY: 0, w: 3.4, d: 2.2, open: false },
+  // 가운뎃줄
+  { game: 'blackjack', name: '블랙잭', x: -16, z: 0, rotY: 0, w: 3.0, d: 2.0, open: false },
+  { game: 'hilo', name: '하이로우', x: -8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: false },
+  { game: 'sicbo', name: '식보', x: 0, z: 0, rotY: 0, w: 2.4, d: 1.6, open: true },
+  { game: 'keno', name: '키노', x: 8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: false },
+  { game: 'mines', name: '마인스', x: 16, z: 0, rotY: 0, w: 2.2, d: 1.4, open: false },
+  // 앞줄 (가운데는 입구)
+  { game: 'slots', name: '슬롯머신', x: -15, z: 10, rotY: 0, w: 6, d: 1.0, open: false },
+  { game: 'plinko', name: '플링코', x: -7, z: 10, rotY: 0, w: 2.0, d: 1.0, open: false },
+  { game: 'horse', name: '경마', x: 13, z: 10, rotY: 0, w: 8, d: 3.0, open: false },
+];
+
+/** 테이블 앞에서 게임 패널을 열 수 있는 거리 */
+export const INTERACT_DISTANCE = 3;
+
+export const OBSTACLES: Obstacle[] = [
+  // 바 카운터와 바텐더
+  { x: BAR.x, z: BAR.z, w: BAR.w, d: BAR.d, h: 1.1 },
+  { x: -23.2, z: 0, w: 0.6, d: 0.6, h: 1.8 },
+  // 라운지 소파·테이블
+  { x: 23.4, z: 0, w: 1.0, d: 4.2, h: 0.9 },
+  { x: 21.6, z: 0, w: 1.0, d: 1.8, h: 0.5 },
+  // 딜러
+  ...TABLES.filter((t) => DEALER_GAMES.includes(t.game)).map((t) => ({ ...dealerSpot(t), w: 0.6, d: 0.6, h: 1.8 })),
+  // 밖: 로프, 야자수, 분수, 가로등
+  { x: -ROPE.x, z: (ROPE.z0 + ROPE.z1) / 2, w: 0.15, d: ROPE.z1 - ROPE.z0, h: 1 },
+  { x: ROPE.x, z: (ROPE.z0 + ROPE.z1) / 2, w: 0.15, d: ROPE.z1 - ROPE.z0, h: 1 },
+  ...PALMS.map(([x, z]) => ({ x, z, w: 0.7, d: 0.7, h: 6 })),
+  ...FOUNTAINS.map(([x, z]) => ({ x, z, w: 4.4, d: 4.4, h: 0.8 })),
+  ...LAMPS.map(([x, z]) => ({ x, z, w: 0.35, d: 0.35, h: 5 })),
+];

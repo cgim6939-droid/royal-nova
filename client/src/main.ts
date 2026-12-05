@@ -1,0 +1,294 @@
+// 앱 흐름: 접속 → (자동)로그인 / 회원가입 → 메뉴(방 목록·방 만들기) → 방 입장 → 3D 카지노
+
+import type { AccountInfo, RoomSummary, ServerMsg } from '../../shared/protocol.ts';
+import { MAX_PLAYERS } from '../../shared/protocol.ts';
+import { Net } from './net.ts';
+import { startGame } from './game.ts';
+import { profile } from './ui/profile.ts';
+import { preview } from './ui/preview.ts';
+import { Phone } from './ui/phone.ts';
+
+const TOKEN_KEY = 'casino.session';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const show = (id: string, on: boolean) => $(id).classList.toggle('hidden', !on);
+
+/** 초대 링크(?room=ABCD)로 들어왔으면 로그인 뒤 그 방으로 바로 들어간다 */
+let inviteCode = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null;
+let account: AccountInfo | null = null;
+let rooms: RoomSummary[] = [];
+let pendingJoin: { code: string; name: string } | null = null;
+let inGame = false;
+
+main();
+
+async function main() {
+  let net: Net;
+  try {
+    net = await Net.connect();
+  } catch {
+    $('loading-text').textContent = '서버에 연결할 수 없어요. 잠시 뒤 새로고침해 주세요.';
+    $('loading').querySelector('.spinner')?.remove();
+    return;
+  }
+
+  const phone = new Phone(net);
+  const buffered: ServerMsg[] = [];
+  net.on((msg) => {
+    // 계정·사업·인벤토리는 메뉴와 게임 어디서나 profile 이 처리
+    if (profile.handle(msg)) return;
+    if (inGame) return; // 게임 화면이 직접 처리
+    if (msg.t === 'welcome') {
+      inGame = true;
+      show('menu', false);
+      show('pw-modal', false);
+      show('create-modal', false);
+      show('loading', true);
+      $('loading-text').textContent = '카지노 여는 중…';
+      void startGame(net, msg, buffered, phone);
+      return;
+    }
+    handleMenu(net, msg);
+  });
+  net.onClose = () => {
+    if (inGame) return;
+    show('auth', false);
+    show('menu', false);
+    show('loading', false);
+    $('disconnected-text').textContent = '서버와 연결이 끊겼어요';
+    show('disconnected', true);
+  };
+
+  setupAuth(net);
+  setupMenu(net, phone);
+  profile.on((a) => {
+    account = a;
+    if (!inGame) renderMe();
+  });
+  profile.onIncome((amount, offline) => {
+    if (!inGame && offline) flash(`💤 자리 비운 동안 사업으로 ${amount.toLocaleString()}칩 벌었어요`, false);
+  });
+
+  const saved = localStorage.getItem(TOKEN_KEY);
+  if (saved) net.send({ t: 'auth:resume', token: saved });
+  else showAuth();
+}
+
+function handleMenu(net: Net, msg: ServerMsg) {
+  switch (msg.t) {
+    case 'auth:ok':
+      localStorage.setItem(TOKEN_KEY, msg.token);
+      account = msg.account;
+      showMenu();
+      if (inviteCode) {
+        pendingJoin = { code: inviteCode, name: `${inviteCode} 방` };
+        net.send({ t: 'lobby:join', code: inviteCode });
+        inviteCode = null;
+      }
+      break;
+    case 'auth:error':
+      if (!msg.message) localStorage.removeItem(TOKEN_KEY); // 저장된 로그인이 만료됨
+      showAuth(msg.message);
+      break;
+    case 'auth:loggedOut':
+      localStorage.removeItem(TOKEN_KEY);
+      account = null;
+      showAuth();
+      break;
+    case 'kicked':
+      localStorage.removeItem(TOKEN_KEY);
+      showAuth(msg.message);
+      break;
+    case 'lobby:rooms':
+      rooms = msg.rooms;
+      renderRooms(net);
+      break;
+    case 'lobby:error':
+      if (msg.needPassword && pendingJoin) {
+        openPassword(pendingJoin, msg.message);
+      } else {
+        show('pw-modal', false);
+        flash(msg.message);
+        history.replaceState(null, '', location.pathname);
+      }
+      break;
+  }
+}
+
+// ───────── 로그인 / 회원가입 ─────────
+
+let mode: 'login' | 'register' = 'login';
+
+function setupAuth(net: Net) {
+  for (const b of $('auth-tabs').querySelectorAll('button')) {
+    b.addEventListener('click', () => setMode(b.dataset.mode as typeof mode));
+  }
+  $('auth-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const username = $<HTMLInputElement>('auth-id').value.trim().toLowerCase();
+    const password = $<HTMLInputElement>('auth-pw').value;
+    const err = $('auth-error');
+    if (!username || !password) return void (err.textContent = '아이디와 비밀번호를 입력하세요');
+    if (mode === 'register') {
+      const nickname = $<HTMLInputElement>('auth-nick').value.trim();
+      if (password !== $<HTMLInputElement>('auth-pw2').value) return void (err.textContent = '비밀번호가 서로 달라요');
+      if (!nickname) return void (err.textContent = '닉네임을 입력하세요');
+      net.send({ t: 'auth:register', username, password, nickname });
+    } else {
+      net.send({ t: 'auth:login', username, password });
+    }
+    err.textContent = '';
+    $<HTMLButtonElement>('auth-submit').disabled = true;
+  });
+}
+
+function setMode(m: typeof mode) {
+  mode = m;
+  for (const b of $('auth-tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.mode === m);
+  for (const el of document.querySelectorAll('.register-only')) el.classList.toggle('hidden', m !== 'register');
+  $('auth-submit').textContent = m === 'register' ? '가입하고 시작하기' : '로그인';
+  $<HTMLInputElement>('auth-pw').autocomplete = m === 'register' ? 'new-password' : 'current-password';
+  $('auth-error').textContent = '';
+}
+
+function showAuth(error = '') {
+  show('loading', false);
+  show('menu', false);
+  show('auth', true);
+  $('auth-error').textContent = error;
+  $<HTMLButtonElement>('auth-submit').disabled = false;
+  $<HTMLInputElement>('auth-id').focus();
+}
+
+// ───────── 메뉴 ─────────
+
+function setupMenu(net: Net, phone: Phone) {
+  $('logout').onclick = () => net.send({ t: 'auth:logout' });
+  $('menu-phone').onclick = () => phone.setOpen(true, 'home');
+  $('menu-style').onclick = () => phone.setOpen(true, 'style');
+  // 폰을 닫으면 미리보기 캔버스를 메뉴 카드로 돌려놓는다
+  phone.onOpenChange = (open) => {
+    if (!open && !inGame && account) preview.mount($('hero-stage'), account.look);
+  };
+  $('quick-join').onclick = () => net.send({ t: 'lobby:quick' });
+
+  // 방 만들기
+  const seg = $('create-max');
+  let maxPlayers = MAX_PLAYERS;
+  for (let n = 2; n <= MAX_PLAYERS; n++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = String(n);
+    b.onclick = () => {
+      maxPlayers = n;
+      for (const x of seg.children) x.classList.toggle('on', x === b);
+    };
+    if (n === MAX_PLAYERS) b.classList.add('on');
+    seg.appendChild(b);
+  }
+  $('open-create').onclick = () => {
+    $<HTMLInputElement>('create-name').value = '';
+    $<HTMLInputElement>('create-name').placeholder = `${account?.nickname ?? ''}의 카지노`;
+    $<HTMLInputElement>('create-pw').value = '';
+    $('create-error').textContent = '';
+    show('create-modal', true);
+    $<HTMLInputElement>('create-name').focus();
+  };
+  $('create-cancel').onclick = () => show('create-modal', false);
+  $('create-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    net.send({
+      t: 'lobby:create',
+      options: { name: $<HTMLInputElement>('create-name').value.trim(), maxPlayers, password: $<HTMLInputElement>('create-pw').value },
+    });
+  });
+
+  // 비밀방
+  $('pw-cancel').onclick = () => {
+    pendingJoin = null;
+    show('pw-modal', false);
+  };
+  $('pw-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!pendingJoin) return;
+    net.send({ t: 'lobby:join', code: pendingJoin.code, password: $<HTMLInputElement>('pw-input').value });
+  });
+
+  // 메뉴에서 Esc 로 모달 닫기
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !inGame) {
+      show('create-modal', false);
+      show('pw-modal', false);
+    }
+  });
+}
+
+function showMenu() {
+  show('loading', false);
+  show('auth', false);
+  show('disconnected', false);
+  show('menu', true);
+  renderMe();
+}
+
+function renderMe() {
+  if (!account) return;
+  const nick = $('menu-nick');
+  nick.textContent = account.nickname;
+  const uname = document.createElement('span');
+  uname.className = 'uname';
+  uname.textContent = ` @${account.username}`;
+  nick.appendChild(uname);
+  $('menu-chips').textContent = account.chips.toLocaleString();
+  $('menu-income').textContent = account.income > 0 ? `📱 사업 수익 10초마다 +${account.income.toLocaleString()}` : '📱 폰에서 온라인 사업을 시작해 보세요';
+  const stage = $('hero-stage');
+  // 폰이 열려 있으면 미리보기는 폰의 꾸미기 앱이 쓰는 중
+  if (document.getElementById('phone')!.classList.contains('hidden')) preview.mount(stage, account.look);
+}
+
+function renderRooms(net: Net) {
+  const list = $('room-list');
+  $('room-count').textContent = rooms.length ? `${rooms.length}개` : '';
+  list.innerHTML = '';
+  if (rooms.length === 0) {
+    list.innerHTML = `<div class="empty">아직 열린 방이 없어요.<br />방을 만들고 친구에게 초대 링크를 보내보세요.</div>`;
+    return;
+  }
+  for (const r of rooms) {
+    const full = r.players >= r.maxPlayers;
+    const card = document.createElement('button');
+    card.className = 'card room-card' + (full ? ' full' : '');
+    card.innerHTML = `
+      <div class="title"></div>
+      <div class="meta"><span class="host"></span><span>${r.players} / ${r.maxPlayers}명</span></div>
+      <div class="seats">${Array.from({ length: r.maxPlayers }, (_, i) => `<i class="${i < r.players ? 'on' : ''}"></i>`).join('')}</div>`;
+    (card.querySelector('.title') as HTMLElement).textContent = `${r.locked ? '🔒 ' : ''}${r.name}`;
+    (card.querySelector('.host') as HTMLElement).textContent = `방장 ${r.host}`;
+    card.disabled = full;
+    card.onclick = () => {
+      pendingJoin = r;
+      if (r.locked) openPassword(r, '');
+      else net.send({ t: 'lobby:join', code: r.code });
+    };
+    list.appendChild(card);
+  }
+}
+
+function openPassword(r: { code: string; name: string }, error: string) {
+  pendingJoin = r;
+  $('pw-title').textContent = `🔒 ${r.name}`;
+  $('pw-error').textContent = error === '비밀번호를 입력하세요' ? '' : error;
+  const input = $<HTMLInputElement>('pw-input');
+  if (!error) input.value = '';
+  show('pw-modal', true);
+  input.focus();
+  input.select();
+}
+
+function flash(text: string, bad = true) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (bad ? ' bad' : ' big');
+  t.textContent = text;
+  Object.assign(t.style, { position: 'fixed', top: '20px', left: '50%', transform: 'translateX(-50%)', zIndex: '100' });
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2700);
+}

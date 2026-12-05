@@ -1,0 +1,15 @@
+{
+  "models": [
+    "baccarat",
+    "blackjack",
+    "craps",
+    "die",
+    "hilo",
+    "holdem",
+    "keno",
+    "mines",
+    "roulette",
+    "sicbo",
+    "slots"
+  ]
+}
