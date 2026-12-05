@@ -68,6 +68,8 @@ tools/blender/build_models.py   Blender로 3D 모델 생성 → client/public/mo
 
 ## 배포
 
+> 게임 서버는 Render starter 플랜 + 저장 디스크(`/var/data`, `DB_FILE=/var/data/casino.db`)라서 재배포해도 계정·칩이 남아요.
+
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/cgim6939-droid/royal-nova)
 
 - **게임 화면 (Vercel)**: 프로젝트 `royal-nova` → https://royal-nova.vercel.app
