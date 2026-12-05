@@ -537,7 +537,7 @@ function towerModel(spot: TableSpot): THREE.Group {
   g.add(base, ring, ledge);
   // 유리 기둥 + 황동 프레임
   const H = 2.1, y0 = 0.9;
-  const glassCol = new THREE.Mesh(new THREE.BoxGeometry(0.86, H, 0.3), mat.glass);
+  const glassCol = new THREE.Mesh(new THREE.BoxGeometry(0.86, H, 0.3), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, transparent: true, opacity: 0.07, depthWrite: false }));
   glassCol.position.y = y0 + H / 2;
   glassCol.userData.noShadow = true;
   glassCol.renderOrder = 2;
@@ -557,11 +557,18 @@ function towerModel(spot: TableSpot): THREE.Group {
   finial.position.y = y0 + H + 0.22;
   finial.rotation.y = Math.PI / 4;
   g.add(cap, finial);
-  // 발판: 칸마다 재질을 따로 (클라이언트가 색을 바꾼다)
-  const tiles = new THREE.Group();
-  tiles.userData.dynamic = true;
+  // 발판: 9층 × 4칸을 인스턴스 하나로 (드로우콜 1번). 칸 i = 층 * 4 + 칸, 색과 위치는 games/solo.ts 가 정한다
+  const tiles = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 0.1, 0.18),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.1 }),
+    TOWER_FLOORS * 4,
+  );
   tiles.name = 'towerTiles';
-  const tileGeo = new THREE.BoxGeometry(0.155, 0.1, 0.18);
+  tiles.userData.dynamic = true;
+  tiles.userData.noShadow = true;
+  tiles.userData.y0 = y0 + 0.14;
+  tiles.userData.step = 0.215;
+  const m4 = new THREE.Matrix4();
   for (let f = 0; f < TOWER_FLOORS; f++) {
     const y = y0 + 0.14 + f * 0.215;
     // 층 구분 황동 띠
@@ -569,11 +576,8 @@ function towerModel(spot: TableSpot): THREE.Group {
     band.position.set(0, y - 0.075, 0.1);
     g.add(band);
     for (let c = 0; c < 4; c++) {
-      const t = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({ color: '#232838', roughness: 0.3, metalness: 0.3 }));
-      t.position.set((c - 1.5) * 0.165, y, 0);
-      t.name = `tt-${f}-${c}`;
-      t.userData.noShadow = true;
-      tiles.add(t);
+      tiles.setMatrixAt(f * 4 + c, m4.makeScale(0.142, 1, 1).setPosition((c - 1.5) * 0.165, y, 0));
+      tiles.setColorAt(f * 4 + c, new THREE.Color('#232838'));
     }
   }
   g.add(tiles);

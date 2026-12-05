@@ -930,20 +930,15 @@ export class TowerGame extends ClientGame {
   private btn!: HTMLButtonElement;
   private pick!: HTMLElement;
   private setup!: HTMLElement;
-  /** 3D 탑의 칸: [층][칸] */
-  private tiles: THREE.Mesh[][] = [];
+  /** 3D 탑의 발판 (층 × 4칸 인스턴스) */
+  private tiles: THREE.InstancedMesh | null;
   private glow = 0;
+  private m4 = new THREE.Matrix4();
+  private col = new THREE.Color();
 
   constructor(ctx: GameCtx) {
     super(ctx);
-    for (let f = 0; f < TOWER_FLOORS; f++) {
-      const row: THREE.Mesh[] = [];
-      for (let c = 0; c < 4; c++) {
-        const m = ctx.table.getObjectByName(`tt-${f}-${c}`) as THREE.Mesh | undefined;
-        if (m) row.push(m);
-      }
-      this.tiles.push(row);
-    }
+    this.tiles = (ctx.table.getObjectByName('towerTiles') as THREE.InstancedMesh) ?? null;
   }
 
   protected build() {
@@ -1001,32 +996,36 @@ export class TowerGame extends ClientGame {
     }
   }
 
-  /** 3D 탑: 밟은 칸은 금색, 함정은 붉게, 지금 층은 은은하게 */
+  /** 3D 탑: 밟은 칸은 금색, 함정은 붉게, 지금 층은 은은한 파랑. 칸 수에 맞춰 너비도 바꾼다 */
   private paint3d() {
+    const t = this.tiles;
+    if (!t) return;
     const s = this.s;
     const lv = s?.level ?? this.level;
     const cols = TOWER_CFG[lv].cols;
-    this.tiles.forEach((row, f) => row.forEach((m, c) => {
-      m.visible = c < cols;
-      const mt = m.material as THREE.MeshStandardMaterial;
-      const stepped = s?.path[f] === c;
-      const trap = s?.traps?.[f]?.includes(c);
-      const current = !!s?.active && f === s.path.length;
-      let col = '#232838', em = '#000000', ei = 0;
-      if (stepped && trap) { col = '#5a1414'; em = '#c8323c'; ei = 0.9; }
-      else if (stepped) { col = '#6b5420'; em = '#d4af37'; ei = 0.5 + this.glow * 0.6; }
-      else if (trap) { col = '#2a1416'; em = '#7a1f26'; ei = 0.35; }
-      else if (current) { col = '#24304a'; em = '#4a78c8'; ei = 0.25; }
-      mt.color.set(col);
-      mt.emissive.set(em);
-      mt.emissiveIntensity = ei;
-    }));
-    // 칸 너비를 칸 수에 맞춘다
-    this.tiles.forEach((row) => row.forEach((m, c) => {
-      const w = 0.66 / cols;
-      m.scale.x = (w * 0.86) / 0.155;
-      m.position.x = (c - (cols - 1) / 2) * w;
-    }));
+    const w = 0.66 / cols;
+    for (let f = 0; f < TOWER_FLOORS; f++) {
+      const y = t.userData.y0 + f * t.userData.step;
+      for (let c = 0; c < 4; c++) {
+        const i = f * 4 + c;
+        // 안 쓰는 4번째 칸은 아주 작게 해서 받침 안에 숨긴다 (크기 0이면 법선이 NaN 이 되어 블룸이 화면을 까맣게 만든다)
+        if (c < cols) t.setMatrixAt(i, this.m4.makeScale(w * 0.86, 1, 1).setPosition((c - (cols - 1) / 2) * w, y, 0));
+        else t.setMatrixAt(i, this.m4.makeScale(0.01, 0.01, 0.01).setPosition(0, 0.4, 0));
+        const stepped = s?.path[f] === c;
+        const trap = s?.traps?.[f]?.includes(c);
+        const current = !!s?.active && f === s.path.length;
+        let hex = '#232838';
+        if (stepped && trap) hex = '#e0404a';
+        else if (stepped) hex = '#d4af37';
+        else if (trap) hex = '#6a2028';
+        else if (current) hex = '#3a5a9a';
+        this.col.set(hex);
+        if (stepped && !trap) this.col.multiplyScalar(1 + this.glow * 0.5);
+        t.setColorAt(i, this.col);
+      }
+    }
+    t.instanceMatrix.needsUpdate = true;
+    if (t.instanceColor) t.instanceColor.needsUpdate = true;
   }
 
   protected render() {
