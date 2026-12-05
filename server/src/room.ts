@@ -4,7 +4,7 @@ import type { WebSocket } from 'ws';
 import { randomBytes } from 'node:crypto';
 import { SPAWN, WORLD } from '../../shared/world.ts';
 import type { Look } from '../../shared/look.ts';
-import { REFILL_CHIPS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
+import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
 import { SicBoTable } from './games/sicbo.ts';
 import type { GameModule } from './games/base.ts';
@@ -15,6 +15,9 @@ import type { GameId } from '../../shared/world.ts';
 
 const COLORS = ['#e8604c', '#4c9be8', '#5cc98a', '#e8b84c', '#a66be0', '#e86bb4', '#4cd0d0', '#9aa3ad'];
 const REACTIONS = ['🎉', '😭', '😎', '🤑', '😱', '👏', '🔥', '💀'];
+
+/** 계정별 마지막 리필 시각 (방을 옮겨 다녀도 같이 센다) */
+const lastRefill = new Map<number, number>();
 
 interface Member {
   id: string;
@@ -240,6 +243,9 @@ export class Room implements GameHost {
       }
       case 'refill': {
         if (m.chips >= 10) return fail('칩이 10개 미만일 때만 리필할 수 있어요') || undefined;
+        const wait = (lastRefill.get(m.accountId) ?? 0) + REFILL_COOLDOWN_MS - Date.now();
+        if (wait > 0) return fail(`리필은 10분에 한 번이에요 · ${Math.ceil(wait / 60000)}분 뒤에 다시 받을 수 있어요`) || undefined;
+        lastRefill.set(m.accountId, Date.now());
         this.credit(id, REFILL_CHIPS - m.chips);
         this.system(`${m.nickname}님이 칩을 리필했어요`);
         return;

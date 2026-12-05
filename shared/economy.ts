@@ -1,9 +1,9 @@
 // 휴대폰 온라인 사업. 10초마다 서버가 수익을 지급한다.
-// 균형: 1단계 사업은 약 10분이면 본전, 위로 갈수록 본전 기간이 조금씩 길어진다.
+// 균형: 꾸준히 키우는 재미. 1단계 사업은 약 1시간 반에 본전, 위로 갈수록 3~4시간까지 길어진다.
 
 export const INCOME_TICK_MS = 10_000;
 /** 접속하지 않은 동안 받는 비율과 최대 시간 */
-export const OFFLINE_RATE = 0.5;
+export const OFFLINE_RATE = 0.3;
 export const OFFLINE_MAX_MS = 2 * 60 * 60 * 1000;
 export const MAX_BUSINESS_LEVEL = 50;
 
@@ -19,12 +19,14 @@ export interface BusinessDef {
 }
 
 export const BUSINESSES: BusinessDef[] = [
-  { id: 'resell', name: '중고 리셀', emoji: '📦', desc: '한정판 운동화를 사서 되판다', cost: 300, income: 5 },
-  { id: 'blog', name: '블로그 광고', emoji: '✍️', desc: '맛집 후기에 광고를 붙인다', cost: 1_500, income: 20 },
-  { id: 'shop', name: '온라인 쇼핑몰', emoji: '🛒', desc: '직구 상품을 파는 스마트스토어', cost: 8_000, income: 90 },
-  { id: 'youtube', name: '유튜브 채널', emoji: '🎬', desc: '카지노 브이로그 채널', cost: 40_000, income: 380 },
-  { id: 'delivery', name: '배달 플랫폼', emoji: '🛵', desc: '동네 배달 앱을 운영한다', cost: 200_000, income: 1_600 },
-  { id: 'exchange', name: '코인 거래소', emoji: '💎', desc: '수수료가 쏟아지는 거래소', cost: 1_000_000, income: 7_000 },
+  { id: 'resell', name: '중고 리셀', emoji: '📦', desc: '한정판 운동화를 사서 되판다', cost: 500, income: 1 },
+  { id: 'blog', name: '블로그 광고', emoji: '✍️', desc: '맛집 후기에 광고를 붙인다', cost: 3_000, income: 5 },
+  { id: 'shop', name: '온라인 쇼핑몰', emoji: '🛒', desc: '직구 상품을 파는 스마트스토어', cost: 20_000, income: 28 },
+  { id: 'youtube', name: '유튜브 채널', emoji: '🎬', desc: '카지노 브이로그 채널', cost: 120_000, income: 140 },
+  { id: 'delivery', name: '배달 플랫폼', emoji: '🛵', desc: '동네 배달 앱을 운영한다', cost: 700_000, income: 700 },
+  { id: 'exchange', name: '코인 거래소', emoji: '💎', desc: '수수료가 쏟아지는 거래소', cost: 4_000_000, income: 3_500 },
+  { id: 'hotel', name: '부티크 호텔', emoji: '🏨', desc: '한 층 전체가 스위트룸', cost: 25_000_000, income: 18_000 },
+  { id: 'resort', name: '카지노 리조트', emoji: '🏝️', desc: '언젠가는 이 카지노도 내 것', cost: 150_000_000, income: 105_000 },
 ];
 
 export const BUSINESS_BY_ID = Object.fromEntries(BUSINESSES.map((b) => [b.id, b])) as Record<string, BusinessDef>;
@@ -32,7 +34,7 @@ export const BUSINESS_BY_ID = Object.fromEntries(BUSINESSES.map((b) => [b.id, b]
 /** 레벨 level(0=없음) 에서 다음 레벨로 가는 비용 */
 export function nextLevelCost(def: BusinessDef, level: number): number {
   if (level <= 0) return def.cost;
-  return Math.round(def.cost * Math.pow(1.15, level));
+  return Math.round(def.cost * Math.pow(1.2, level));
 }
 
 /** 보유 사업의 10초 수익 합계 */

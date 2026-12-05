@@ -939,3 +939,7 @@ button.danger { background: rgba(255, 90, 106, .16); border-color: rgba(255, 90,
 .bet.wh .name { display: inline-flex; align-items: center; gap: 6px; }
 .wh-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--wc); box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
 .wh-hist i { font-style: normal; font-weight: 800; font-size: 11px; min-width: 22px; text-align: center; padding: 3px 6px; border-radius: 7px; background: var(--wc); color: #1a1206; }
+/* 자랑템: 이름표 옆 아이콘 */
+.nametag .trophy { font-weight: 400; margin-left: 5px; font-size: 13px; }
+.nametag .trophy:empty { display: none; }
+.nametag .trophy[data-rarity='legendary'] { filter: drop-shadow(0 0 4px rgba(232, 184, 76, .55)); }

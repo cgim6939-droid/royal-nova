@@ -136,7 +136,7 @@ export class Progress {
     const s = this.load(accountId);
     const events: ProgressEvent[] = [];
     this.bump(s, events, (m) => (m.k === 'biz' ? m.prog + 1 : null));
-    const paid = this.addXp(accountId, s, 30, events);
+    const paid = this.addXp(accountId, s, 15, events);
     this.save(accountId, s);
     this.notify(accountId, events, paid);
   }

@@ -32,8 +32,8 @@ test('미션은 종류가 겹치지 않게 3개', () => {
 test('베팅하면 경험치가 쌓이고, 레벨업하면 칩 보상', () => {
   const { store, a, p, events } = setup();
   const before = store.getChips(a.id);
-  // 큰 베팅 한 번이면 1→2 레벨 (sqrt(10000)=100 ≥ 100)
-  p.onBet(a.id, 'roulette', 10_000);
+  // 큰 베팅 한 번이면 1→2 레벨 (sqrt(40000)/2=100 ≥ 100)
+  p.onBet(a.id, 'roulette', 40_000);
   const lv = events.find((e) => e.kind === 'levelup');
   assert.ok(lv && lv.kind === 'levelup' && lv.level === 2);
   assert.equal(store.getChips(a.id), before + levelReward(2));

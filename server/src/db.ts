@@ -80,6 +80,9 @@ export class AccountStore {
     add('xp', 'INTEGER NOT NULL DEFAULT 0');
     add('daily', "TEXT NOT NULL DEFAULT '{}'");
     add('missions', "TEXT NOT NULL DEFAULT '{}'");
+    // 서버 점검용으로 만들었던 테스트 계정 정리 (랭킹에 '점검'이 잔뜩 보이던 것)
+    this.db.exec("DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검')");
+    this.db.exec("DELETE FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검'");
   }
 
   private get(id: number): Account {

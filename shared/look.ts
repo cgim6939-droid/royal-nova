@@ -1,6 +1,6 @@
 // 캐릭터 외형(꾸미기)과 장착 아이템. 서버가 검증하고, 클라이언트가 피규어로 그린다.
 
-export type Slot = 'hat' | 'glasses' | 'neck' | 'watch' | 'outfit';
+export type Slot = 'hat' | 'glasses' | 'neck' | 'watch' | 'outfit' | 'back' | 'trophy';
 
 export interface Appearance {
   body: 'm' | 'f';

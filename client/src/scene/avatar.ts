@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Look } from '../../../shared/look.ts';
+import { ITEM_BY_ID } from '../../../shared/items.ts';
 import { EMOJI_EMOTE, Figure } from './figure.ts';
 
 export class Avatar {
@@ -22,6 +23,7 @@ export class Avatar {
 
   private lvTag: HTMLElement;
   private nameText: HTMLElement;
+  private trophy: HTMLElement;
 
   constructor(name: string, look: Look, isMe: boolean, level = 1) {
     this.figure = new Figure(look);
@@ -33,8 +35,11 @@ export class Avatar {
     this.lvTag.className = 'lv';
     this.nameText = document.createElement('span');
     this.nameText.textContent = name;
-    tag.append(this.lvTag, this.nameText);
+    this.trophy = document.createElement('b');
+    this.trophy.className = 'trophy';
+    tag.append(this.lvTag, this.nameText, this.trophy);
     this.setLevel(level);
+    this.setTrophy(look);
     this.label = tag;
     const wrap = document.createElement('div');
     wrap.className = 'tagwrap';
@@ -46,7 +51,7 @@ export class Avatar {
     this.overlay = document.createElement('div');
     wrap.appendChild(this.overlay);
     const obj = new CSS2DObject(wrap);
-    obj.position.set(0, 2.05, 0);
+    obj.position.set(0, 2.15, 0);
     this.root.add(obj);
   }
 
@@ -61,6 +66,15 @@ export class Avatar {
 
   setLook(look: Look) {
     this.figure.setLook(look);
+    this.setTrophy(look);
+  }
+
+  /** 자랑템: 이름표 오른쪽에 아이콘 */
+  private setTrophy(look: Look) {
+    const it = look.equipped.trophy ? ITEM_BY_ID[look.equipped.trophy] : undefined;
+    this.trophy.textContent = it?.emoji ?? '';
+    this.trophy.title = it?.name ?? '';
+    this.trophy.dataset.rarity = it?.rarity ?? '';
   }
 
   setPhone(open: boolean) {

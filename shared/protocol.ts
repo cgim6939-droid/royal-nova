@@ -8,7 +8,9 @@ import type { GameId } from './world';
 
 export const MAX_PLAYERS = 8;
 export const START_CHIPS = 1000;
-export const REFILL_CHIPS = 1000;
+export const REFILL_CHIPS = 500;
+/** 리필은 이 시간에 한 번 */
+export const REFILL_COOLDOWN_MS = 10 * 60 * 1000;
 
 export interface PlayerInfo {
   id: string;
