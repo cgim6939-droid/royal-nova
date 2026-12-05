@@ -288,6 +288,9 @@ function renderMe() {
   uname.textContent = ` @${account.username}`;
   nick.appendChild(uname);
   $('menu-chips').textContent = account.chips.toLocaleString();
+  const h = new Date().getHours();
+  const when = h < 6 ? '늦은 밤이네요' : h < 12 ? '좋은 아침이에요' : h < 18 ? '좋은 오후예요' : '좋은 저녁이에요';
+  $('play-greet').textContent = `${when}, ${account.nickname}님`;
   renderTier(account);
   $('menu-income').textContent = account.income > 0 ? `📱 사업 수익 10초마다 +${account.income.toLocaleString()}` : '📱 폰에서 온라인 사업을 시작해 보세요';
   const stage = $('hero-stage');
@@ -298,6 +301,8 @@ function renderMe() {
 function renderRooms(net: Net) {
   const list = $('room-list');
   $('room-count').textContent = rooms.length ? `${rooms.length}개` : '';
+  const people = rooms.reduce((n, r) => n + r.players, 0);
+  $('play-sub').textContent = rooms.length ? `지금 ${rooms.length}개 방에서 ${people}명이 놀고 있어요. 바로 합류해요.` : '열린 방이 없으면 새 방을 만들어 바로 시작해요.';
   list.innerHTML = '';
   if (rooms.length === 0) {
     list.innerHTML = `<div class="empty">아직 열린 방이 없어요.<br />방을 만들고 친구에게 초대 링크를 보내보세요.</div>`;
