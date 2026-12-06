@@ -26,6 +26,7 @@ import { profile } from './ui/profile.ts';
 import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
+import { updateSlotScreens } from './scene/slotScreens.ts';
 
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.6;
@@ -498,6 +499,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     world.render(rig.camera);
     labels.render(world.scene, rig.camera);
     paintLocks();
+    updateSlotScreens(gameDt);
   });
 }
 

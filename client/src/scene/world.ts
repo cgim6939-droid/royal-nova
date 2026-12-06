@@ -2,6 +2,7 @@
 // public/models/manifest.json에 등록된 GLB(Blender로 만든 모델)가 있으면 그걸 쓰고, 없으면 코드로 만든 모델을 쓴다.
 
 import * as THREE from 'three';
+import { attachSlotScreens } from './slotScreens.ts';
 import { softBox } from './soft.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -108,6 +109,7 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
     g.add(custom ? custom.clone() : buildTable(spot));
     if (spot.game === 'sicbo' || spot.game === 'craps') g.add(sicboTray());
     if (spot.game === 'roulette') fixRouletteWheel(g, !!custom);
+    if (spot.game === 'slots') attachSlotScreens(g);
     addSign(g, spot);
     scene.add(g);
     tables.set(spot.game, g);
@@ -269,6 +271,7 @@ function buildTable(spot: TableSpot): THREE.Object3D {
         const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshStandardMaterial({ color: '#d04437' }));
         knob.position.set(0.45, 1.34, 0);
         m.add(body, screen, topLight, lever, knob);
+        m.name = `slot_${i}`;
         m.position.x = (i - (n - 1) / 2) * 1.15;
         g.add(m);
       }

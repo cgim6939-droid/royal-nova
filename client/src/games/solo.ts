@@ -97,6 +97,7 @@ export class SlotsGame extends ClientGame {
       return;
     }
     this.grid = st.grid;
+    dispatchEvent(new CustomEvent('casino:slot3d', { detail: st.grid }));
     this.lines.innerHTML = '';
     sfx.spin(1.9);
     this.reels.forEach((reel, r) => {
