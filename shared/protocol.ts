@@ -180,6 +180,8 @@ export type ServerMsg =
   | { t: 'market'; listings: Listing[]; notice?: string }
   | { t: 'spin:result'; index: number; goods: string[] }
   | { t: 'notice'; text: string }
+  /** 누가 슬롯을 돌렸는지 방 전체에 (홀의 3D 기계가 같이 돈다) */
+  | { t: 'slot:spin'; id: string; grid: number[][]; won: number }
   | { t: 'duel:invite'; id: string; from: string; fromName: string; amount: number; expiresIn: number }
   | { t: 'duel:pending'; id: string; toName: string; amount: number; expiresIn: number }
   | { t: 'duel:closed'; id: string; reason: string }

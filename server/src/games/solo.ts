@@ -48,6 +48,7 @@ export class Slots extends SoloGame<SlotState> {
     setTimeout(() => won > 0 && this.host.credit(pid, won), 2100);
     if (won >= bet * 20) setTimeout(() => this.host.system(`🎰 ${this.host.nameOf(pid)}님 슬롯 잭팟! +${won.toLocaleString()}칩`), 2200);
     this.push(pid, { kind: 'spin', wins, won, bet });
+    this.host.broadcast({ t: 'slot:spin', id: pid, grid: s.grid, won });
     return null;
   }
 }

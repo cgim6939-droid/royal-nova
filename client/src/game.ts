@@ -26,7 +26,7 @@ import { profile } from './ui/profile.ts';
 import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
-import { updateSlotScreens } from './scene/slotScreens.ts';
+import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
 
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.6;
@@ -300,6 +300,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const handle = (msg: ServerMsg) => {
     if (duel.handle(msg)) return;
     switch (msg.t) {
+      case 'slot:spin':
+        // 내 것은 슬롯 화면이 따로 알린다
+        if (msg.id !== welcome.you) dispatchEvent(new CustomEvent('casino:slot3d', { detail: { grid: msg.grid, won: msg.won, who: msg.id } }));
+        break;
       case 'playerJoined':
         addPlayer(msg.player);
         refreshHud();
@@ -307,6 +311,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       case 'playerLeft':
         players.get(msg.id)?.avatar.dispose();
         players.delete(msg.id);
+        freeSlotSeat(msg.id);
         refreshHud();
         break;
       case 'moved': {

@@ -1,5 +1,5 @@
 // 홀 3D 슬롯머신 화면: 릴 3개에 진짜 심볼이 보이고, 가끔 혼자 돌아간다(손님 끌기).
-// 내가 슬롯을 돌리면 가운데 기계가 같이 돌아서 내 결과에 멈춘다.
+// 내가 슬롯을 돌리면 가운데 기계가, 같은 방의 다른 사람이 돌리면 그 사람 몫의 기계가 진짜 결과로 돌아간다.
 
 import * as THREE from 'three';
 import { SLOT_SYMBOLS } from '../../../shared/games.ts';
@@ -31,6 +31,12 @@ interface Machine {
   tex: THREE.CanvasTexture;
   reels: Reel[];
   dirty: boolean;
+  /** 멈추면 금테 반짝임을 켤지 */
+  pendingWin: boolean;
+  /** 금테 반짝임 남은 시간 */
+  win: number;
+  /** 사람이 마지막으로 돌린 시각 (그동안은 혼자 돌지 않는다) */
+  real: number;
 }
 
 const machines: Machine[] = [];
@@ -46,7 +52,7 @@ function makeMachine(): { mesh: THREE.Mesh; m: Machine } {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const reels: Reel[] = [0, 1, 2].map(() => ({ syms: [rnd(), rnd(), rnd()], next: rnd(), off: 0, speed: 0, stopAt: 0, target: null, spinning: false, bounce: 0, queue: null }));
-  const m: Machine = { ctx, tex, reels, dirty: true };
+  const m: Machine = { ctx, tex, reels, dirty: true, pendingWin: false, win: 0, real: -99 };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.4), new THREE.MeshBasicMaterial({ map: tex }));
   mesh.userData.noShadow = true;
   mesh.userData.dynamic = true;
@@ -100,12 +106,21 @@ function draw(m: Machine) {
   c.moveTo(0, H / 2);
   c.lineTo(W, H / 2);
   c.stroke();
+  // 당첨: 금테가 깜빡인다
+  if (m.win > 0) {
+    c.strokeStyle = `rgba(255,207,90,${0.55 + 0.45 * Math.sin(m.win * 14)})`;
+    c.lineWidth = 14;
+    c.strokeRect(7, 7, W - 14, H - 14);
+  }
   m.tex.needsUpdate = true;
   m.dirty = false;
 }
 
 /** grid[r] = r번째 릴의 위→아래 3칸. 없으면 아무 결과로 멈춘다 */
-function spin(m: Machine, grid?: number[][], secs = 1.4) {
+function spin(m: Machine, grid?: number[][], secs = 1.4, won = false) {
+  m.pendingWin = won;
+  m.win = 0;
+  if (grid) m.real = clock;
   m.reels.forEach((r, i) => {
     r.spinning = true;
     r.speed = 14;
@@ -142,9 +157,13 @@ export function updateSlotScreens(dt: number) {
   if (idleIn <= 0) {
     idleIn = 3 + Math.random() * 5;
     const m = machines[Math.floor(Math.random() * machines.length)];
-    if (!m.reels.some((r) => r.spinning)) spin(m, undefined, 1 + Math.random());
+    if (!m.reels.some((r) => r.spinning) && clock - m.real > 12) spin(m, undefined, 1 + Math.random());
   }
   for (const m of machines) {
+    if (m.win > 0) {
+      m.win = Math.max(0, m.win - dt);
+      m.dirty = true;
+    }
     for (const r of m.reels) {
       if (r.bounce > 0) {
         r.bounce = Math.max(0, r.bounce - dt);
@@ -175,12 +194,44 @@ export function updateSlotScreens(dt: number) {
         } else r.next = rnd();
       }
     }
+    if (m.pendingWin && !m.reels.some((r) => r.spinning)) {
+      m.pendingWin = false;
+      m.win = 2.6;
+    }
     if (m.dirty) draw(m);
   }
 }
 
-// 내가 화면 속 슬롯을 돌리면 가운데 기계도 같이 돌아 같은 결과에 멈춘다
+/** 다른 사람 id → 그 사람이 쓰는 기계. 가운데(2번)는 내 자리 */
+const seats = new Map<string, number>();
+function seatOf(id: string) {
+  let k = seats.get(id);
+  if (k !== undefined) return k;
+  const others = [0, 1, 3, 4];
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const taken = new Set(seats.values());
+  // 겹치면 빈 기계로 (다 차면 그냥 겹친다)
+  k = others[h % 4];
+  for (let i = 0; i < 4 && taken.has(k); i++) k = others[(h + i + 1) % 4];
+  seats.set(id, k);
+  return k;
+}
+
+export interface SlotSpin {
+  grid: number[][];
+  won: number;
+  /** 다른 사람이면 그 사람 id, 나면 null */
+  who: string | null;
+}
+
 addEventListener('casino:slot3d', (e) => {
-  const m = machines[2] ?? machines[0];
-  if (m) spin(m, (e as CustomEvent<number[][]>).detail, 1.2);
+  const d = (e as CustomEvent<SlotSpin>).detail;
+  const m = machines[d.who ? seatOf(d.who) : 2] ?? machines[0];
+  if (m) spin(m, d.grid, 1.2, d.won > 0);
 });
+
+/** 방을 나간 사람의 자리를 비운다 */
+export function freeSlotSeat(id: string) {
+  seats.delete(id);
+}

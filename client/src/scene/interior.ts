@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { softBox } from './soft.ts';
 import {
-  BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, SALON, TABLES, dealerSpot, type TableSpot,
+  BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, SALON, TABLES, ZONES, dealerSpot, type TableSpot,
 } from '../../../shared/world.ts';
 import { TABLE_TOP_Y } from '../../../shared/dice.ts';
 import { randomAppearance } from '../../../shared/look.ts';
@@ -155,9 +155,16 @@ export function buildInterior(scene: THREE.Scene): Interior {
   // 벽 장식: 금빛 액자 같은 네온 패널
   const wallSigns: [string, string, number, number, number][] = [
     ['♠ ♥ ♣ ♦', '#ffcf6e', cx, minZ + 0.06, 0],
-    ['JACKPOT', '#ff3f6c', minX + 0.06, -10, Math.PI / 2],
-    ['HIGH ROLLER', '#47d7ff', maxX - 0.06, -10, -Math.PI / 2],
+    ['JACKPOT', '#ff3f6c', minX + 0.06, -5, Math.PI / 2],
+    ['HIGH ROLLER', '#47d7ff', maxX - 0.06, -5, -Math.PI / 2],
   ];
+  // 레벨 구역 간판: 줄마다 위에 걸려 입구 쪽을 본다
+  for (const zone of ZONES) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshBasicMaterial({ map: neonText(`${zone.name} · ${zone.levels}`, zone.color, { h: 188 }), transparent: true, toneMapped: false, depthWrite: false }));
+    m.userData.noShadow = true;
+    // 줄 가운데 위. VIP 는 살롱 안쪽, 아치 너머로 보이게
+    add(root, m, 0, 5.6, zone.name === 'VIP' ? zone.z + 3 : zone.z + 1.6);
+  }
   for (const [text, color, x, z, ry] of wallSigns) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75), new THREE.MeshBasicMaterial({ map: neonText(text, color), transparent: true, toneMapped: false, depthWrite: false, color: new THREE.Color(1.15, 1.15, 1.15) }));
     m.rotation.y = ry;

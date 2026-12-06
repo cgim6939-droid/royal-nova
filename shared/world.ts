@@ -65,27 +65,35 @@ export function dealerSpot(t: { x: number; z: number; rotY: number; d: number })
 /** 정적인 축 정렬 장애물 (가운데 x,z / 크기 w,d / 높이 h) */
 export interface Obstacle { x: number; z: number; w: number; d: number; h: number }
 
+/** 레벨 구역: 입구에서 가까운 줄일수록 낮은 레벨. 안쪽 VIP 살롱이 최고 레벨 */
+export const ZONES = [
+  { z: 10, name: '입문', levels: 'Lv.1~2', color: '#7ee0a1' },
+  { z: 0, name: '중급', levels: 'Lv.3~5', color: '#6ec3ff' },
+  { z: -10, name: '고급', levels: 'Lv.6~10', color: '#c99bff' },
+  { z: -23, name: 'VIP', levels: 'Lv.12+', color: '#ffcf6e' },
+] as const;
+
 export const TABLES: TableSpot[] = [
-  // 뒷줄
-  { game: 'roulette', name: '룰렛', x: -16, z: -10, rotY: 0, w: 3.2, d: 2.2, open: true },
-  { game: 'craps', name: '크랩스', x: -8, z: -10, rotY: 0, w: 3.6, d: 2.0, open: true },
-  { game: 'crash', name: '크래시', x: 0, z: -12, rotY: 0, w: 5, d: 1.2, open: true },
-  { game: 'baccarat', name: '바카라', x: 8, z: -10, rotY: 0, w: 3.2, d: 2.0, open: true },
-  { game: 'holdem', name: '텍사스 홀덤', x: 16, z: -10, rotY: 0, w: 3.4, d: 2.2, open: true },
-  // 가운뎃줄
-  { game: 'blackjack', name: '블랙잭', x: -16, z: 0, rotY: 0, w: 3.0, d: 2.0, open: true },
-  { game: 'hilo', name: '하이로우', x: -8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
-  { game: 'sicbo', name: '식보', x: 0, z: 0, rotY: 0, w: 2.4, d: 1.6, open: true },
-  { game: 'keno', name: '키노', x: 8, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
-  { game: 'mines', name: '마인스', x: 16, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
-  // 앞줄 (가운데는 입구)
+  // 앞줄 · 입문 Lv.1~2 (가운데는 입구 통로)
   { game: 'slots', name: '슬롯머신', x: -15, z: 10, rotY: 0, w: 6, d: 1.0, open: true },
-  { game: 'plinko', name: '플링코', x: -7, z: 10, rotY: 0, w: 2.0, d: 1.0, open: true },
-  { game: 'wheel', name: '머니 휠', x: 5.2, z: 11, rotY: 0, w: 2.6, d: 0.9, open: true },
-  { game: 'horse', name: '경마', x: 13, z: 10, rotY: 0, w: 8, d: 3.0, open: true },
-  // VIP 살롱 (뒤쪽 칸막이 안)
-  { game: 'dragon', name: '드래곤 타이거', x: -12, z: -23, rotY: 0, w: 3.0, d: 1.8, open: true },
-  { game: 'vpoker', name: '비디오 포커', x: 0, z: -27.6, rotY: 0, w: 4.6, d: 0.9, open: true },
+  { game: 'blackjack', name: '블랙잭', x: -7, z: 10, rotY: 0, w: 3.0, d: 2.0, open: true },
+  { game: 'roulette', name: '룰렛', x: 6, z: 10, rotY: 0, w: 3.2, d: 2.2, open: true },
+  { game: 'baccarat', name: '바카라', x: 11.6, z: 10, rotY: 0, w: 3.2, d: 2.0, open: true },
+  { game: 'hilo', name: '하이로우', x: 17, z: 10, rotY: 0, w: 2.2, d: 1.4, open: true },
+  // 가운뎃줄 · 중급 Lv.3~5
+  { game: 'sicbo', name: '식보', x: -16, z: 0, rotY: 0, w: 2.4, d: 1.6, open: true },
+  { game: 'wheel', name: '머니 휠', x: -8, z: 0.6, rotY: 0, w: 2.6, d: 0.9, open: true },
+  { game: 'keno', name: '키노', x: 0, z: 0, rotY: 0, w: 2.2, d: 1.4, open: true },
+  { game: 'dragon', name: '드래곤 타이거', x: 8, z: 0, rotY: 0, w: 3.0, d: 1.8, open: true },
+  { game: 'holdem', name: '텍사스 홀덤', x: 16, z: 0, rotY: 0, w: 3.4, d: 2.2, open: true },
+  // 뒷줄 · 고급 Lv.6~10
+  { game: 'craps', name: '크랩스', x: -16, z: -10, rotY: 0, w: 3.6, d: 2.0, open: true },
+  { game: 'horse', name: '경마', x: -5, z: -10, rotY: 0, w: 8, d: 3.0, open: true },
+  { game: 'plinko', name: '플링코', x: 5, z: -10, rotY: 0, w: 2.0, d: 1.0, open: true },
+  { game: 'vpoker', name: '비디오 포커', x: 13, z: -10.4, rotY: 0, w: 4.6, d: 0.9, open: true },
+  // VIP 살롱 · Lv.12+ (뒤쪽 칸막이 안)
+  { game: 'mines', name: '마인스', x: -12, z: -23, rotY: 0, w: 2.2, d: 1.4, open: true },
+  { game: 'crash', name: '크래시', x: 0, z: -27.4, rotY: 0, w: 5, d: 1.2, open: true },
   { game: 'tower', name: '타워', x: 12, z: -23, rotY: 0, w: 2.0, d: 1.2, open: true },
 ];
 
