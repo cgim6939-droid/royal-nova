@@ -35,6 +35,9 @@ function add<T extends THREE.Object3D>(parent: THREE.Object3D, o: T, x = 0, y = 
 }
 
 export interface Interior {
+  root: THREE.Group;
+  /** 딜러·바텐더 (안 보일 때는 애니메이션도 쉰다) */
+  people: THREE.Object3D[];
   update(dt: number, t: number): void;
 }
 
@@ -249,7 +252,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
   for (const spot of TABLES) {
     if (!DEALER_GAMES.includes(spot.game)) continue;
     const p = dealerSpot(spot);
-    const fig = new Figure({ appearance: randomAppearance(), equipped: { outfit: spot.game === 'sicbo' || spot.game === 'holdem' ? 'tux' : 'suit' } });
+    const fig = new Figure({ appearance: randomAppearance(), equipped: { outfit: spot.game === 'sicbo' || spot.game === 'holdem' ? 'tux' : 'suit' } }, 0.5);
     fig.root.position.set(p.x, 0, p.z);
     fig.root.rotation.y = p.rotY;
     fig.root.userData.dynamic = true;
@@ -258,8 +261,9 @@ export function buildInterior(scene: THREE.Scene): Interior {
     people.push(fig);
     if (spot.game !== 'sicbo') chipStacks(root, spot);
   }
+  flushChips(root);
   // 바텐더
-  const bartender = new Figure({ appearance: randomAppearance(), equipped: { outfit: 'suit', neck: 'chain' } });
+  const bartender = new Figure({ appearance: randomAppearance(), equipped: { outfit: 'suit', neck: 'chain' } }, 0.5);
   bartender.root.position.set(-23.2, 0, 0);
   bartender.root.rotation.y = -Math.PI / 2;
   bartender.root.userData.dynamic = true;
@@ -281,9 +285,11 @@ export function buildInterior(scene: THREE.Scene): Interior {
 
   let emoteTimer = 3;
   return {
+    root,
+    people: people.map((f) => f.root),
     update(dt, t) {
       ambience(dt, t);
-      for (const f of people) f.update(dt, 0);
+      for (const f of people) if (f.root.visible && root.visible) f.update(dt, 0);
       // 가끔 딜러가 박수/손 흔들기
       emoteTimer -= dt;
       if (emoteTimer <= 0) {
@@ -503,7 +509,9 @@ function plant(): THREE.Group {
 
 const chipColors = ['#c8102e', '#1d4ed8', '#0f7a3a', '#111111', '#7c3aed', '#f4f4f4'];
 const chipGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.008, 18);
-const chipMats = chipColors.map((c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 0.8 }));
+const chipMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.35, clearcoat: 0.8 });
+/** 모든 테이블의 칩 더미를 InstancedMesh 하나로 (색은 칩마다) — 테이블마다 6번 그리던 걸 한 번에 */
+const chipPile: { m: THREE.Matrix4; c: THREE.Color }[] = [];
 
 /** 딜러 앞에 칩 더미 (칩 트레이) */
 function chipStacks(root: THREE.Group, spot: TableSpot) {
@@ -514,14 +522,23 @@ function chipStacks(root: THREE.Group, spot: TableSpot) {
     const n = 4 + Math.floor(Math.random() * 10);
     const off = (i - 2.5) * 0.06;
     const bx = p.x + dirX * 0.7 + sideX * off, bz = p.z + dirZ * 0.7 + sideZ * off;
-    const stack = new THREE.InstancedMesh(chipGeo, chipMats[i % chipMats.length], n);
-    const m = new THREE.Matrix4();
+    const c = new THREE.Color(chipColors[i % chipColors.length]);
     for (let k = 0; k < n; k++) {
-      m.makeTranslation(bx + (Math.random() - 0.5) * 0.002, TABLE_TOP_Y + 0.006 + k * 0.0085, bz + (Math.random() - 0.5) * 0.002);
-      stack.setMatrixAt(k, m);
+      chipPile.push({ m: new THREE.Matrix4().makeTranslation(bx + (Math.random() - 0.5) * 0.002, TABLE_TOP_Y + 0.006 + k * 0.0085, bz + (Math.random() - 0.5) * 0.002), c });
     }
-    root.add(stack);
   }
+  void root;
+}
+function flushChips(root: THREE.Group) {
+  if (!chipPile.length) return;
+  const mesh = new THREE.InstancedMesh(chipGeo, chipMat, chipPile.length);
+  chipPile.forEach((p, i) => {
+    mesh.setMatrixAt(i, p.m);
+    mesh.setColorAt(i, p.c);
+  });
+  mesh.computeBoundingSphere();
+  root.add(mesh);
+  chipPile.length = 0;
 }
 
 /** 살롱 뒷벽: 금박 액자 속 그림 세 점 + 액자 위 작은 그림등 (은은하게) */

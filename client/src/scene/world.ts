@@ -13,7 +13,12 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { HALL, TABLES, WORLD, type GameId, type TableSpot } from '../../../shared/world.ts';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
+import { ENTRANCE, FACADE_DEPTH, HALL, TABLES, WORLD, type GameId, type TableSpot } from '../../../shared/world.ts';
+
+/** 그림자를 그리는 반경 (m): 내 캐릭터 둘레 */
+const SHADOW_R = 22;
 import { buildInterior } from './interior.ts';
 import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
@@ -51,6 +56,8 @@ export interface World {
   circuit: Circuit;
   /** 블룸 포함 렌더 */
   render(camera: THREE.Camera): void;
+  /** 그림자를 이 위치 주변에만 그린다 (보통 내 캐릭터) */
+  follow(pos: THREE.Vector3): void;
   resize(w: number, h: number): void;
   /** 애니메이션 (문, 네온, 차, 딜러) — people: 문을 여는 사람들 위치 */
   update(dt: number, people: THREE.Vector3[]): void;
@@ -58,7 +65,7 @@ export interface World {
   setQuality(level: QualityLevel): void;
 }
 
-export async function createWorld(container: HTMLElement, level: QualityLevel = 0): Promise<World> {
+export async function createWorld(container: HTMLElement, level: QualityLevel = 0, kind: 'casino' | 'circuit' = 'casino'): Promise<World> {
   // 후처리(블룸)를 거치므로 화면 자체의 안티에일리어싱은 효과가 없다 (꺼서 메모리·속도 절약)
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   let q = settingsFor(level, isMobile);
@@ -89,9 +96,15 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
   key.castShadow = true;
   key.shadow.mapSize.setScalar(isMobile ? 1024 : 2048);
   key.castShadow = q.shadows;
+  // 그림자는 내 주변(반경 SHADOW_R)만: 맵 전체를 덮던 때보다 훨씬 선명하고, 범위 밖 물체는 그림자 계산에서 빠진다
   const sc = key.shadow.camera;
-  sc.left = WORLD.minX - 2; sc.right = WORLD.maxX + 2; sc.top = WORLD.maxZ + 4; sc.bottom = HALL.minZ - 4;
-  sc.near = 1; sc.far = 70;
+  sc.left = -SHADOW_R; sc.right = SHADOW_R; sc.top = SHADOW_R; sc.bottom = -SHADOW_R;
+  sc.near = 1; sc.far = 80;
+  scene.add(key.target);
+  const KEY_OFF = new THREE.Vector3(-8, 24, 10);
+  const texel = (SHADOW_R * 2) / key.shadow.mapSize.x;
+  const focus = new THREE.Vector3(0, 0, 30);
+  const lastFocus = new THREE.Vector3(1e9, 0, 0);
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.03;
   scene.add(key);
@@ -131,6 +144,14 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
       }
       if (o.name === 'wheel') o.userData.dynamic = true; // 룰렛 바퀴는 돌아야 함
     });
+    // 도는 바퀴(룰렛·머니 휠)도 바퀴 안에서는 하나로 합친다 (이름 붙은 부품이 따로 움직이면 건드리지 않음)
+    for (const name of ['wheel', 'mwheel']) {
+      const w = g.getObjectByName(name);
+      let named = false;
+      w?.traverse((o) => { if (o !== w && o.name && (o as THREE.Mesh).isMesh) named = true; });
+      // 룰렛 바퀴(Blender 모델)는 부품마다 이름이 있지만 따로 움직이는 건 없다
+      if (w && (!named || name === 'wheel')) bakeStatic(w);
+    }
     bakeStatic(g);
   }
 
@@ -143,6 +164,69 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
   composer.addPass(bloom);
   bloom.enabled = q.bloom;
   composer.addPass(new OutputPass());
+  // 계단 현상 없애기 (FXAA: 화면 한 장 처리라 가볍다). 낮음 화질에서는 끈다
+  const fxaa = new ShaderPass(FXAAShader);
+  const setFxaaSize = () => {
+    const pr = renderer.getPixelRatio();
+    fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
+  };
+  setFxaaSize();
+  fxaa.enabled = q.fxaa;
+  composer.addPass(fxaa);
+
+  // ── 방 종류별로 안 쓰는 구역은 아예 그리지 않는다 ──
+  // 도박장 방: 담 너머 서킷은 갈 수 없으니 숨김. 서킷 방: 건물 안(홀·테이블·딜러)은 숨김.
+  if (kind === 'casino') circuit.root.visible = false;
+  else {
+    interior.root.visible = false;
+    for (const [, g] of tables) g.visible = false;
+  }
+
+  // ── 정문 너머 가리기: 밖에 있을 때 홀 안 테이블·딜러는 정문으로 보이는 것만 그린다 ──
+  const facadeZ = HALL.maxZ + FACADE_DEPTH / 2;
+  const doorHalf = ENTRANCE.width / 2 + 0.4;
+  const cullables = kind === 'casino'
+    ? [
+        ...[...tables].map(([id, g]) => {
+          const t = TABLES.find((s) => s.game === id)!;
+          return { o: g as THREE.Object3D, x: t.x, z: t.z, r: Math.hypot(t.w, t.d) / 2 + 0.8 };
+        }),
+        ...interior.people.map((o) => ({ o, x: o.position.x, z: o.position.z, r: 0.8 })),
+      ]
+    : [];
+  // 반대로 홀 안에서는, 정문이 화면에 안 잡히면 바깥(광장·건물 외벽)을 그리지 않는다. 조명이 든 묶음은 그대로 둔다
+  // (조명 수가 바뀌면 셰이더를 다시 만들어 오히려 끊긴다)
+  const extRoot = scene.getObjectByName('exterior');
+  const outdoor = kind === 'casino' && extRoot
+    ? extRoot.children.filter((c) => { let lit = false; c.traverse((o) => { if ((o as THREE.Light).isLight) lit = true; }); return !lit; })
+    : [];
+  const doorBox = new THREE.Box3(new THREE.Vector3(ENTRANCE.x - ENTRANCE.width / 2 - 0.5, 0, facadeZ - 0.6), new THREE.Vector3(ENTRANCE.x + ENTRANCE.width / 2 + 0.5, ENTRANCE.height + 0.5, facadeZ + 0.6));
+  const frustum = new THREE.Frustum();
+  const pv = new THREE.Matrix4();
+  const portalCull = (camera: THREE.Camera) => {
+    const cx = camera.position.x, cz = camera.position.z;
+    const outside = cz > facadeZ + 0.3;
+    if (outdoor.length) {
+      let show = outside;
+      if (!show) {
+        camera.updateMatrixWorld();
+        pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(pv);
+        show = frustum.intersectsBox(doorBox);
+      }
+      if (outdoor[0].visible !== show) for (const o of outdoor) o.visible = show;
+    }
+    for (const c of cullables) {
+      if (!outside || c.z > facadeZ) {
+        c.o.visible = true;
+        continue;
+      }
+      // 물체 좌우 끝을 정문 면에 비춰 본다: 문틀 안에 걸리면 보임
+      const k = (cz - facadeZ) / (cz - c.z);
+      const a = cx + (c.x - c.r - cx) * k, b = cx + (c.x + c.r - cx) * k;
+      c.o.visible = b > ENTRANCE.x - doorHalf && a < ENTRANCE.x + doorHalf;
+    }
+  };
 
   const timer = { t: 0 };
   let frame = 0;
@@ -152,14 +236,30 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
     tables,
     models,
     circuit,
+    follow(pos) {
+      focus.copy(pos);
+    },
     render(camera) {
       renderPass.camera = camera;
-      if (q.shadows && frame++ % q.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+      portalCull(camera);
+      if (q.shadows) {
+        // 그림자 범위를 내 위치로 옮긴다 (그림자 텍셀 단위로 맞춰 떨림 방지)
+        const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;
+        if (fx !== lastFocus.x || fz !== lastFocus.z) {
+          lastFocus.set(fx, 0, fz);
+          key.target.position.set(fx, 0, fz);
+          key.position.set(fx + KEY_OFF.x, KEY_OFF.y, fz + KEY_OFF.z);
+          key.target.updateMatrixWorld();
+          key.updateMatrixWorld();
+        }
+        if (frame++ % q.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+      }
       composer.render();
     },
     resize(w, h) {
       renderer.setSize(w, h);
       composer.setSize(w, h);
+      setFxaaSize();
       // 모바일은 블룸을 절반 해상도로
       if (isMobile) bloom.resolution.set(w / 2, h / 2);
     },
@@ -169,6 +269,8 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
       composer.setPixelRatio(q.pixelRatio);
       composer.setSize(innerWidth, innerHeight);
       bloom.enabled = q.bloom;
+      fxaa.enabled = q.fxaa;
+      setFxaaSize();
       if (key.castShadow !== q.shadows) {
         key.castShadow = q.shadows;
         renderer.shadowMap.needsUpdate = true;

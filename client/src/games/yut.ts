@@ -341,6 +341,11 @@ export class YutGame extends ClientGame {
     const marked = new THREE.MeshStandardMaterial({ color: '#d9a07a', roughness: 0.6 });
     for (let i = 0; i < 4; i++) {
       const geo = new THREE.BoxGeometry(0.03, 0.022, 0.26);
+      // 면 6개를 3묶음으로 (등 · 배 · 등): 그리는 횟수를 반으로
+      geo.clearGroups();
+      geo.addGroup(0, 12, 0);
+      geo.addGroup(12, 6, 2);
+      geo.addGroup(18, 18, 0);
       // +y 면(배)은 밝고, 나머지(등)는 어둡다. 0번 가락 배엔 표시(빽도)
       const m = new THREE.Mesh(geo, [dark, dark, i === 0 ? marked : light, dark, dark, dark]);
       m.castShadow = true;

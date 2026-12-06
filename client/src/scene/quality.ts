@@ -10,13 +10,16 @@ export interface QualitySettings {
   shadows: boolean;
   /** 그림자를 몇 프레임마다 다시 그릴지 */
   shadowEvery: number;
+  /** 계단 현상 없애기 */
+  fxaa: boolean;
 }
 
 export function settingsFor(level: QualityLevel, mobile: boolean): QualitySettings {
   const dpr = devicePixelRatio || 1;
-  if (level === 0) return { pixelRatio: Math.min(dpr, mobile ? 1.5 : 1.75), bloom: true, shadows: true, shadowEvery: 1 };
-  if (level === 1) return { pixelRatio: Math.min(dpr, mobile ? 1.1 : 1.25), bloom: true, shadows: true, shadowEvery: 2 };
-  return { pixelRatio: Math.min(dpr, 1) * 0.85, bloom: false, shadows: false, shadowEvery: 4 };
+  // 그림자는 내 주변만 그리고 2~3프레임에 한 번 (움직임 차이는 눈에 안 띈다). 높은 해상도 대신 FXAA 로 매끈하게
+  if (level === 0) return { pixelRatio: Math.min(dpr, mobile ? 1.5 : 1.5), bloom: true, shadows: true, shadowEvery: 2, fxaa: true };
+  if (level === 1) return { pixelRatio: Math.min(dpr, mobile ? 1.1 : 1.25), bloom: true, shadows: true, shadowEvery: 3, fxaa: true };
+  return { pixelRatio: Math.min(dpr, 1) * 0.85, bloom: false, shadows: false, shadowEvery: 4, fxaa: false };
 }
 
 const KEY = 'casino.gfx';

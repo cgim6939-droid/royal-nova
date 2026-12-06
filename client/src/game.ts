@@ -52,7 +52,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 화질: 저장된 값, 없으면 자동 (PC는 높음, 폰은 보통에서 시작)
   let gfxPref = loadPref();
   const levelOf = (p: QualityPref): QualityLevel => (p === 'high' ? 0 : p === 'medium' ? 1 : p === 'low' ? 2 : isMobile ? 1 : 0);
-  const world = await createWorld(container, levelOf(gfxPref));
+  const world = await createWorld(container, levelOf(gfxPref), welcome.room.kind === 'circuit' ? 'circuit' : 'casino');
   const autoQ = new AutoQuality(levelOf(gfxPref), (l) => world.setQuality(l));
   const setGraphics = (p: QualityPref) => {
     gfxPref = p;
@@ -511,6 +511,14 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   let lastSent = { x: NaN, z: NaN, rotY: NaN, moving: false, drive: false };
   let facing = me.info.rotY;
 
+  // 셰이더를 로딩 화면에서 미리 만들어 둔다 (처음 보는 물체가 화면에 들어올 때 뚝 끊기는 것 방지)
+  setLoading(0.95, '조명 켜는 중… 💡');
+  rig.update(0, me.avatar.root.position);
+  try {
+    await world.renderer.compileAsync(world.scene, rig.camera);
+  } catch {
+    // 지원 안 하면 첫 프레임에 만든다
+  }
   setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
@@ -695,6 +703,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     race.setNear(circuitMode && !atTable);
     race.update();
     rig.update(dt, me.avatar.root.position);
+    world.follow(me.avatar.root.position);
     world.update(dt, [...players.values()].map((p) => p.avatar.root.position));
     me.avatar.setOpacity(rig.avatarOpacity);
     sicbo.update(Math.min(Math.max(rawDt, 0), 1));
@@ -714,7 +723,13 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       if (!sign) continue;
       const across = (camZ < SALON.wallZ) !== (g.position.z < SALON.wallZ);
       const throughArch = Math.abs(camX) < SALON.doorW / 2 + 1 && Math.abs(camZ - SALON.wallZ) < 9;
-      sign.element.style.opacity = across && !throughArch ? '0' : String(THREE.MathUtils.clamp(1.6 - d / 16, 0, 1));
+      // 값이 바뀔 때만 DOM 을 건드린다 (매 프레임 스타일을 쓰면 브라우저가 다시 계산해서 느려짐)
+      const op = !g.visible || (across && !throughArch) ? '0' : (Math.round(THREE.MathUtils.clamp(1.6 - d / 16, 0, 1) * 20) / 20).toString();
+      if (sign.element.dataset.op !== op) {
+        sign.element.dataset.op = op;
+        sign.element.style.opacity = op;
+        sign.element.style.visibility = op === '0' ? 'hidden' : '';
+      }
     }
 
     world.render(rig.camera);

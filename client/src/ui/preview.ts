@@ -68,16 +68,20 @@ class Preview {
     this.camera.position.set(0, 1.15, -4.4);
     this.camera.lookAt(0, 0.92, 0);
     let prev = performance.now();
-    r.setAnimationLoop((now) => {
+    const loop = (now: number) => {
       const dt = Math.min((now - prev) / 1000, 0.1);
       prev = now;
-      if (!this.canvas.isConnected || this.canvas.offsetParent === null) return; // 안 보이면 쉼
       this.resize();
       if (this.drag === null) this.yaw += this.spin * dt;
       this.stage.rotation.y = this.yaw;
       this.figure?.update(dt, 0);
       r.render(this.scene, this.camera);
-    });
+    };
+    // 화면에 보일 때만 돌린다 (게임 중에 숨은 미리보기가 매 프레임 레이아웃을 읽어 렉을 만들던 문제)
+    new IntersectionObserver(([e]) => {
+      prev = performance.now();
+      r.setAnimationLoop(e.isIntersecting ? loop : null);
+    }).observe(this.canvas);
   }
 
   private resize() {

@@ -15,34 +15,38 @@ function geo<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
   }
   return g as T;
 }
-const capsule = (r: number, len: number) => geo(`cap${r}_${len}`, () => new THREE.CapsuleGeometry(r, len, 6, 16));
-const sphere = (r: number, w = 20, h = 14) => geo(`sph${r}_${w}`, () => new THREE.SphereGeometry(r, w, h));
-const cyl = (rt: number, rb: number, h: number, s = 20) => geo(`cyl${rt}_${rb}_${h}_${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
+/** 세밀도: 1 = 보통, 0.5 = 딜러 같은 배경 인물 (폴리곤 1/4) */
+let D = 1;
+const seg = (n: number, min: number) => Math.max(min, Math.round(n * D));
+const capsule = (r: number, len: number) => geo(`cap${r}_${len}_${D}`, () => new THREE.CapsuleGeometry(r, len, seg(6, 3), seg(16, 8)));
+const sphere = (r: number, w = 20, h = 14) => geo(`sph${r}_${w}_${h}_${D}`, () => new THREE.SphereGeometry(r, seg(w, 8), seg(h, 6)));
+const cyl = (rt: number, rb: number, h: number, s = 20) => geo(`cyl${rt}_${rb}_${h}_${s}_${D}`, () => new THREE.CylinderGeometry(rt, rb, h, seg(s, 8)));
 const box = (w: number, h: number, d: number) => geo(`box${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
 /**
  * 팔·다리 한 마디: 관절(위)에서 아래로 len 만큼, 굵기가 매끈하게 변하는 근육 모양.
  * 위아래 끝이 둥근 돔이라 관절이 꺾여도 이음매(마디)가 보이지 않는다. 아래 마디의 rTop 을 위 마디의 rBot 과 맞춘다.
  */
 const limb = (rTop: number, rMid: number, rBot: number, len: number, peak = 0.3) =>
-  geo(`limb${rTop}_${rMid}_${rBot}_${len}_${peak}`, () => {
+  geo(`limb${rTop}_${rMid}_${rBot}_${len}_${peak}_${D}`, () => {
     const smooth = (x: number) => x * x * (3 - 2 * x);
     const radius = (t: number) => (t < peak ? rTop + (rMid - rTop) * smooth(t / peak) : rMid + (rBot - rMid) * smooth((t - peak) / (1 - peak)));
     const pts: THREE.Vector2[] = [];
-    for (let i = 0; i <= 5; i++) {
-      const a = -Math.PI / 2 + (i / 5) * (Math.PI / 2);
+    const cap = seg(5, 3), body = seg(14, 7);
+    for (let i = 0; i <= cap; i++) {
+      const a = -Math.PI / 2 + (i / cap) * (Math.PI / 2);
       pts.push(new THREE.Vector2(Math.max(1e-4, rBot * Math.cos(a)), -len + rBot * Math.sin(a)));
     }
-    for (let i = 13; i >= 0; i--) {
-      const t = i / 14;
+    for (let i = body - 1; i >= 0; i--) {
+      const t = i / body;
       pts.push(new THREE.Vector2(radius(t), -len * t));
     }
-    for (let i = 1; i <= 5; i++) {
-      const a = (i / 5) * (Math.PI / 2);
+    for (let i = 1; i <= cap; i++) {
+      const a = (i / cap) * (Math.PI / 2);
       pts.push(new THREE.Vector2(Math.max(1e-4, rTop * Math.cos(a)), rTop * Math.sin(a) * 0.75));
     }
-    return new THREE.LatheGeometry(pts, 18);
+    return new THREE.LatheGeometry(pts, seg(18, 9));
   });
-const torus = (r: number, t: number, arc = Math.PI * 2) => geo(`tor${r}_${t}_${arc}`, () => new THREE.TorusGeometry(r, t, 8, 24, arc));
+const torus = (r: number, t: number, arc = Math.PI * 2) => geo(`tor${r}_${t}_${arc}_${D}`, () => new THREE.TorusGeometry(r, t, seg(8, 4), seg(24, 12), arc));
 
 type JointName =
   | 'hips' | 'spine' | 'neck' | 'head'
@@ -125,7 +129,7 @@ export class Figure {
   private target = new Map<JointName, THREE.Euler>();
   private bodyLift = 0;
 
-  constructor(look: Look) {
+  constructor(look: Look, private detail = 1) {
     this.look = look;
     this.build();
     this.compact();
@@ -133,7 +137,7 @@ export class Figure {
 
   /** 재질이 같은 부품을 관절에 상관없이 하나로 합쳐(관절 = 뼈) 드로우콜을 줄인다 (캐릭터 하나 ~30 → ~8) */
   private compact() {
-    this.ownGeos.push(...skinRigid(this.root, Object.values(this.j)));
+    this.ownGeos.push(...skinRigid(this.root, Object.values(this.j), (m) => this.mats.push(m as THREE.MeshStandardMaterial)));
   }
 
   setLook(look: Look) {
@@ -200,6 +204,15 @@ export class Figure {
   // 8등신에 가까운 패션 모델 비율: 작은 머리, 긴 다리, 넓은 어깨(남) / 잘록한 허리(여)
 
   private build() {
+    D = this.detail;
+    try {
+      this.buildBody();
+    } finally {
+      D = 1;
+    }
+  }
+
+  private buildBody() {
     const a: Appearance = this.look.appearance;
     const f = a.body === 'f';
     const o = outfitFor(this.look);

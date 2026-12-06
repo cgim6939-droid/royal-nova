@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { CarDef } from '../../../shared/cars.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { softBox } from './soft.ts';
+import { bakeStatic } from './bake.ts';
 
 /** 밀어낸 도형의 면을 매끈하게 (꼭짓점을 합쳐 법선을 고르게) */
 function smooth(g: THREE.BufferGeometry) {
@@ -432,6 +433,7 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
   const wx = d.W / 2 - 0.08, wz = d.L * 0.33;
   const spins: THREE.Group[] = [];
   const steer: THREE.Group[] = [];
+  const wheelRoots: THREE.Group[] = [];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const { root, spin } = wheel(d.wheel, sx, st);
     root.position.set(sx * wx, d.wheel, sz * wz);
@@ -474,6 +476,7 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
       g.add(inside);
     }
     spins.push(spin);
+    wheelRoots.push(root);
     if (sz < 0) steer.push(root);
   }
   g.userData.wheels = spins;
@@ -484,6 +487,21 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = true;
   });
+  // 성능: 차 한 대가 부품마다 따로 그려져 90번 가까이 그리던 걸 재질별로 합친다.
+  // 움직이는 것(바퀴·불꽃)과 색이 바뀌는 테일라이트는 따로 둔다.
+  for (const s of spins) {
+    s.userData.dynamic = true;
+    bakeStatic(s);
+  }
+  for (const r of wheelRoots) {
+    r.userData.dynamic = true;
+    bakeStatic(r);
+  }
+  for (const f of (g.userData.flames as THREE.Mesh[] | undefined) ?? []) f.userData.dynamic = true;
+  g.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === tailMat) o.userData.dynamic = true;
+  });
+  bakeStatic(g);
   return g;
 }
 

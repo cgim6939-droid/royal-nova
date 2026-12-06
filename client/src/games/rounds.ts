@@ -1,3 +1,4 @@
+import { skinRigid } from '../scene/bake.ts';
 // 방 사람 모두가 함께 거는 게임 화면: 룰렛, 바카라, 크랩스, 크래시, 경마, 머니 휠, 드래곤 타이거
 
 import * as THREE from 'three';
@@ -883,8 +884,9 @@ export class HorseGame extends RoundGame<{ horse: number; amount: number }, Hors
       g.rotation.y = Math.atan2(-(q.z - p.z), q.x - p.x);
       // 달리는 모션: 몸이 위아래로, 다리가 앞뒤로
       const gallop = running ? Math.sin(t * 16 + k) : 0;
-      g.children[0].position.y = 0.075 + Math.abs(gallop) * 0.02;
-      g.children.slice(-4).forEach((leg, n) => (leg.rotation.z = running ? Math.sin(t * 16 + k + n * 1.6) * 0.7 : 0));
+      const parts = g.userData as { body: THREE.Object3D; legs: THREE.Object3D[] };
+      parts.body.position.y = Math.abs(gallop) * 0.02;
+      parts.legs.forEach((leg, n) => (leg.rotation.z = running ? Math.sin(t * 16 + k + n * 1.6) * 0.7 : 0));
     });
     if (this.boardTex && Math.floor(t * 10) !== Math.floor((t - dt) * 10)) this.drawBoard();
   }
@@ -978,7 +980,11 @@ function makeHorse(color: string): THREE.Group {
   rider.position.set(-0.005, 0.135, 0);
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), coat);
   cap.position.set(0, 0.168, 0);
-  g.add(body, head, mane, rider, cap);
+  // 몸 전체가 위아래로 들썩이는 관절 하나 + 다리 관절 넷 → 한 번에 그리는 SkinnedMesh 로 합친다
+  const torso = new THREE.Group();
+  torso.add(body, head, mane, rider, cap);
+  g.add(torso);
+  const legs: THREE.Object3D[] = [];
   for (const [x, z] of [[0.045, 0.02], [0.045, -0.02], [-0.045, 0.02], [-0.045, -0.02]]) {
     const leg = new THREE.Group();
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.006, 0.06, 6), dark);
@@ -986,8 +992,12 @@ function makeHorse(color: string): THREE.Group {
     leg.add(m);
     leg.position.set(x, 0.06, z);
     g.add(leg);
+    legs.push(leg);
   }
   g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+  skinRigid(g, [torso, ...legs]);
+  g.userData.body = torso;
+  g.userData.legs = legs;
   return g;
 }
 
