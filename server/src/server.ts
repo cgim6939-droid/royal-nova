@@ -7,7 +7,7 @@ import { backupStatus } from './backup.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { MAX_PLAYERS, type AccountInfo, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
+import { MAX_PLAYERS, type AccountInfo, type ClientMsg, type RaceStatRow, type ServerMsg } from '../../shared/protocol.ts';
 import { INCOME_TICK_MS, incomePerTick } from '../../shared/economy.ts';
 import { SLOTS } from '../../shared/items.ts';
 import { AccountStore, type Account } from './db.ts';
@@ -208,7 +208,10 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       }
     });
     room.onDuel = (w, l, amount, pot) => extras.onDuel(w, l, amount, pot);
-    room.onRace = (id, prize, fee, place) => extras.onRace(id, prize, fee, place);
+    room.onRace = (id, prize, fee, place, ms) => {
+      store.addRaceResult(id, place, ms);
+      extras.onRace(id, prize, fee, place);
+    };
     rooms.set(room.code, room);
     return room;
   }
@@ -339,6 +342,17 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       case 'daily:claim':
         if (!fail(progress.claimDaily(c.account.id))) extras.onDaily(c.account.id, progress.info(c.account.id).daily.streak);
         return;
+      case 'car:paint':
+        if (!fail(store.paintCar(c.account.id, String(msg.car), Number(msg.paint)))) refresh(c, true);
+        return;
+      case 'race:stats': {
+        const here = c.room ? c.room.accountIds() : [c.account.id];
+        const ids = [...new Set([c.account.id, ...here])];
+        const mark = (r: RaceStatRow & { id: number }): RaceStatRow => ({ nickname: r.nickname, races: r.races, wins: r.wins, podiums: r.podiums, best: r.best, me: r.id === c.account!.id, here: here.includes(r.id) });
+        const rows = store.raceStats(ids).map(mark);
+        send(c, { t: 'raceStats', me: rows.find((r) => r.me)!, top: store.raceTop(10).map(mark), room: rows.sort((a, b) => b.wins - a.wins || b.podiums - a.podiums) });
+        return;
+      }
       case 'lap:top':
         sendLaps(c);
         return;

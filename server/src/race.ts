@@ -18,8 +18,8 @@ export interface RaceHost {
   nameOf(pid: string): string;
   carOf(pid: string): CarDef;
   betCap(pid: string): number;
-  /** 상금을 받았을 때 (시즌 점수·업적) */
-  onPrize(pid: string, prize: number, fee: number, place: number): void;
+  /** 레이스가 끝났을 때 참가자마다 (place 0 = 기권·미완주): 전적·시즌 점수·업적 */
+  onResult(pid: string, prize: number, fee: number, place: number, ms: number): void;
 }
 
 interface Racer { id: string; name: string; lap: number; ms?: number; place?: number; car: CarDef }
@@ -172,9 +172,10 @@ export class Race {
     // 2등 상금인데 2등이 없으면 1등이 가져간다
     const unpaid = prizes.slice(results.length).reduce((t, p) => t + p, 0);
     results[0].prize += unpaid;
-    for (const x of results) {
-      if (x.prize > 0) this.h.credit(x.id, x.prize);
-      this.h.onPrize(x.id, x.prize, this.fee, x.place);
+    for (const x of results) if (x.prize > 0) this.h.credit(x.id, x.prize);
+    for (const r of this.racers) {
+      const x = results.find((y) => y.id === r.id);
+      this.h.onResult(r.id, x?.prize ?? 0, this.fee, x?.place ?? 0, x?.ms ?? 0);
     }
     const fee = this.fee;
     this.reset();

@@ -27,6 +27,7 @@ import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
 import { RaceUi } from './ui/race.ts';
+import { Ghost } from './scene/ghost.ts';
 import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
 import { CIRCUIT, CIRCUIT_ZONE, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
@@ -228,6 +229,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   /** 레이스에서 다 돈 바퀴 수 */
   let raceLap = 0;
   const lap = { start: 0, w: false, e: false, prevX: 0, best: 0 };
+  const ghost = new Ghost(world.scene);
+  const myCar = () => carOf(profile.account?.look.equipped.car).id;
   const plazaZ = HALL_BOX.maxZ + FACADE_DEPTH + 1.2;
   const canDriveHere = () => !atTable && (me.info.z > plazaZ || me.info.x > CIRCUIT_ZONE.minX);
   const driveHud = document.createElement('div');
@@ -239,6 +242,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     driving = on;
     carSpeed = 0;
     lap.start = 0;
+    ghost.stop();
     me.avatar.setDrive(on);
     rig.setDriving(on);
     driveHud.classList.toggle('hidden', !on);
@@ -357,6 +361,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         lap.start = 0;
         lap.w = lap.e = false;
         lap.prevX = msg.x;
+        ghost.stop();
         break;
       }
       case 'race:result':
@@ -542,6 +547,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         const t = performance.now();
         if (lap.start && lap.w && lap.e) {
           net.send({ t: 'lap', ms: Math.round(t - lap.start) });
+          if (!race.racing && ghost.lapDone(Math.round(t - lap.start))) hud.toast(`👻 새 고스트 기록! ${((t - lap.start) / 1000).toFixed(2)}초 · 다음 바퀴부터 이 기록과 달려요`, 'big');
           if (race.racing) {
             raceLap++;
             if (raceLap < RACE_LAPS) net.send({ t: 'race:lap', lap: raceLap });
@@ -550,11 +556,16 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         }
         lap.start = t;
         lap.w = lap.e = false;
+        // 혼자 달릴 때만 고스트와 함께 (레이스 중엔 친구가 상대)
+        if (race.racing) ghost.stop();
+        else ghost.begin(t, myCar());
       }
       lap.prevX = pos.x;
+      ghost.update(performance.now(), pos.x, pos.z, facing);
       const kmh = Math.round(Math.abs(carSpeed) * 3.6);
       const cur = race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
-      driveHud.innerHTML = `<b>${kmh}</b><small>km/h</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>`;
+      const gh = ghost.target && lap.start && !race.racing ? `<div class="ghost-line">👻 고스트 ${(ghost.target / 1000).toFixed(2)}초</div>` : '';
+      driveHud.innerHTML = `<b>${kmh}</b><small>km/h</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>${gh}`;
     } else {
       rig.forward(fwd);
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);

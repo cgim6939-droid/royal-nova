@@ -5,7 +5,7 @@ import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Look } from '../../../shared/look.ts';
 import { ITEM_BY_ID } from '../../../shared/items.ts';
 import { EMOJI_EMOTE, Figure } from './figure.ts';
-import { carOf } from '../../../shared/cars.ts';
+import { carOf, paintOf } from '../../../shared/cars.ts';
 import { animateCar, carModel } from './car3d.ts';
 
 export class Avatar {
@@ -32,6 +32,7 @@ export class Avatar {
     this.figure = new Figure(look);
     this.root.add(this.figure.root);
     this.carId = look.equipped.car ?? 'rental';
+    this.paint = look.paint ?? {};
 
     const tag = document.createElement('div');
     tag.className = 'nametag' + (isMe ? ' me' : '');
@@ -72,11 +73,14 @@ export class Avatar {
     this.figure.setLook(look);
     this.setTrophy(look);
     this.carId = look.equipped.car ?? 'rental';
-    // 타고 있는 동안 차를 바꾸면 바로 바꿔 탄다
-    if (this.car && this.car.userData.carId !== carOf(this.carId).id) this.setDrive(false), this.setDrive(true);
+    this.paint = look.paint ?? {};
+    // 타고 있는 동안 차를 바꾸거나 칠하면 바로 바꿔 탄다
+    const def = carOf(this.carId);
+    if (this.car && (this.car.userData.carId !== def.id || this.car.userData.color !== paintOf(def, this.paint))) this.setDrive(false), this.setDrive(true);
   }
 
   private carId = 'rental';
+  private paint: Record<string, number> = {};
   private car: THREE.Group | null = null;
   get driving() {
     return !!this.car;
@@ -86,8 +90,10 @@ export class Avatar {
     if (on === !!this.car) return;
     if (on) {
       const def = carOf(this.carId);
-      this.car = carModel(def);
+      const color = paintOf(def, this.paint);
+      this.car = carModel(def, color);
       this.car.userData.carId = def.id;
+      this.car.userData.color = color;
       this.root.add(this.car);
       this.figure.root.visible = false;
     } else if (this.car) {

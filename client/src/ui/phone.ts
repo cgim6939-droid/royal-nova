@@ -12,9 +12,13 @@ import { preview } from './preview.ts';
 import { sfx } from './sound.ts';
 import { BIZ_UNLOCK, BOX_UNLOCK, RARITY_UNLOCK } from '../../../shared/limits.ts';
 import { ACHIEVEMENTS, SPIN_PRIZES, spinChance } from '../../../shared/extras.ts';
+import { CARS, CAR_PAINTS, PAINT_COST, RENTAL, carOf, paintOf } from '../../../shared/cars.ts';
+import { clearGhost, ghostList } from '../scene/ghost.ts';
 import { BOX_BULK, BOX_PRICE, COLLECTION_REWARD, GOODS, GOOD_BY_ID, MARKET_FEE, MARKET_MAX_X, goodChance, type GoodDef } from '../../../shared/boxes.ts';
 
-export type AppId = 'home' | 'biz' | 'shop' | 'bag' | 'style' | 'box' | 'market' | 'spin' | 'achv';
+export type AppId = 'home' | 'biz' | 'shop' | 'bag' | 'style' | 'box' | 'market' | 'spin' | 'achv' | 'garage';
+
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const APPS: { id: Exclude<AppId, 'home'>; name: string; icon: string; color: string }[] = [
   { id: 'biz', name: '내 사업', icon: '💼', color: 'linear-gradient(135deg,#f6d365,#d4a017)' },
@@ -25,6 +29,7 @@ const APPS: { id: Exclude<AppId, 'home'>; name: string; icon: string; color: str
   { id: 'market', name: '온라인 장터', icon: '🏪', color: 'linear-gradient(135deg,#fdba74,#c2410c)' },
   { id: 'spin', name: '무료 뽑기', icon: '🎡', color: 'linear-gradient(135deg,#fde68a,#d97706)' },
   { id: 'achv', name: '업적', icon: '🏅', color: 'linear-gradient(135deg,#93c5fd,#1d4ed8)' },
+  { id: 'garage', name: '차고', icon: '🚗', color: 'linear-gradient(135deg,#fca5a5,#7f1d1d)' },
 ];
 type MarketTab = 'buy' | 'mine' | 'goods' | 'book';
 
@@ -74,6 +79,9 @@ export class Phone {
     });
     profile.onBox((goods) => this.showReveal(goods));
     profile.onSpin((index, goods) => this.spinTo(index, goods));
+    profile.onRaceStats(() => {
+      if (this.open && this.app === 'garage') this.render();
+    });
     profile.onMarket((notice) => {
       if (notice) this.banner(notice);
       if (this.open && this.app === 'market') this.render();
@@ -125,6 +133,7 @@ export class Phone {
   private go(app: AppId) {
     this.app = app;
     if (app === 'market') this.net.send({ t: 'market:fetch' });
+    if (app === 'garage') this.net.send({ t: 'race:stats' });
     if (app !== 'box') this.reveal = null;
     this.draft = null;
     sfx.tick();
@@ -170,6 +179,7 @@ export class Phone {
       case 'market': return this.renderMarket(a);
       case 'spin': return this.renderSpin(a);
       case 'achv': return this.renderAchv(a);
+      case 'garage': return this.renderGarage(a);
     }
   }
 
@@ -590,5 +600,60 @@ export class Phone {
       ${this.header('🏅 업적', `${got.size} / ${ACHIEVEMENTS.length} 달성 · 달성하면 칩이 바로 들어와요`)}
       <div class="achv-list">${rows}</div>`;
     this.bind();
+  }
+
+  // ───────── 차고: 차 고르기 · 칠하기 · 레이스 전적 · 고스트 ─────────
+
+  private renderGarage(a: AccountInfo) {
+    const cur = carOf(a.look.equipped.car);
+    const owned = [RENTAL, ...Object.values(CARS).filter((c) => c.id !== 'rental' && a.inventory.includes(c.id))];
+    const paint = a.look.paint ?? {};
+    const kmh = (c: typeof RENTAL) => Math.round(c.speed * 3.6);
+    const cars = owned.map((c) => `<button class="g-car ${c.id === cur.id ? 'on' : ''}" data-car="${c.id}">
+        <i style="background:${paintOf(c, paint)}"></i><b>${c.name}</b><small>최고 ${kmh(c)}km/h</small>${c.id === cur.id ? '<em>타는 중</em>' : ''}</button>`).join('');
+    const sel = paint[cur.id] ?? 0;
+    const swatches = CAR_PAINTS.map((p, i) => `<button class="g-paint ${i === sel ? 'on' : ''}" data-paint="${i}" title="${p.name}" style="background:${p.color || cur.color}">${i === 0 ? '<span>출고</span>' : ''}</button>`).join('');
+    const st = profile.raceStats;
+    const sec = (ms: number) => (ms ? `${(ms / 1000).toFixed(2)}초` : '-');
+    const row = (r: NonNullable<typeof st>['me'], i?: number) => `<tr class="${r.me ? 'me' : ''}"><td>${i !== undefined ? i + 1 : ''}</td><td>${esc(r.nickname)}</td><td>${r.wins}</td><td>${r.podiums}</td><td>${r.races}</td><td>${sec(r.best)}</td></tr>`;
+    const table = (rows: NonNullable<typeof st>['me'][], rank = false) =>
+      rows.length ? `<table class="g-stats"><tr><th></th><th>이름</th><th>🥇</th><th>입상</th><th>판</th><th>최고</th></tr>${rows.map((r, i) => row(r, rank ? i : undefined)).join('')}</table>` : '<p class="hint">아직 기록이 없어요</p>';
+    const ghosts = ghostList();
+    this.screen.innerHTML = `
+      ${this.header('🚗 차고', '차를 고르고 칠하고, 레이스 전적을 봐요')}
+      <div class="g-sec"><h4>내 차</h4><div class="g-cars">${cars}</div>
+        <p class="hint">새 차는 상점의 '차' 칸에서 사요. 밖에서 C 키로 타요.</p></div>
+      <div class="g-sec"><h4>🎨 ${esc(cur.name)} 칠하기 <small>${CAR_PAINTS[sel].name}</small></h4>
+        <div class="g-paints">${swatches}</div>
+        <p class="hint">한 번 칠할 때 ${fmt(PAINT_COST)}칩 · 출고 색으로 돌리기는 무료 · 친구들에게도 보여요</p></div>
+      <div class="g-sec"><h4>🏁 레이스 전적</h4>
+        ${st ? `<div class="g-me"><div><b>${st.me.wins}</b><small>우승</small></div><div><b>${st.me.podiums}</b><small>입상</small></div><div><b>${st.me.races}</b><small>참가</small></div><div><b>${sec(st.me.best)}</b><small>최고 기록</small></div></div>
+        <h5>지금 방 친구들</h5>${table(st.room)}
+        <h5>전체 우승 순위</h5>${table(st.top, true)}` : '<p class="hint">불러오는 중…</p>'}</div>
+      <div class="g-sec"><h4>👻 고스트 기록 <small>이 기기에 저장</small></h4>
+        ${ghosts.length ? ghosts.map((g) => `<div class="g-ghost"><span>${carOf(g.car).name}</span><b>${sec(g.ms)}</b><button class="small ghost" data-unghost="${g.car}">지우기</button></div>`).join('') : '<p class="hint">혼자 서킷을 한 바퀴 돌면 최고 기록이 고스트로 남아요. 다음 바퀴부터 반투명 차가 그 기록대로 같이 달려요.</p>'}</div>`;
+    this.bind();
+    for (const b of this.screen.querySelectorAll<HTMLElement>('[data-car]')) {
+      b.onclick = () => {
+        const id = b.dataset.car!;
+        this.net.send({ t: 'inv:equip', slot: 'car', item: id === 'rental' ? null : id });
+        sfx.chip();
+      };
+    }
+    for (const b of this.screen.querySelectorAll<HTMLElement>('[data-paint]')) {
+      b.onclick = () => {
+        const i = Number(b.dataset.paint);
+        if (i === sel) return;
+        if (i && a.chips < PAINT_COST) return this.banner(`칠하려면 ${fmt(PAINT_COST)}칩이 필요해요`, true);
+        this.net.send({ t: 'car:paint', car: cur.id, paint: i });
+        sfx.coin();
+      };
+    }
+    for (const b of this.screen.querySelectorAll<HTMLElement>('[data-unghost]')) {
+      b.onclick = () => {
+        clearGhost(b.dataset.unghost);
+        this.render();
+      };
+    }
   }
 }

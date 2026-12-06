@@ -51,6 +51,31 @@ export const onTrack = (x: number, z: number) => Math.abs(circuitOffset(x, z)) <
 export const inCircuitZone = (x: number, z: number) =>
   x >= CIRCUIT_ZONE.minX && x <= CIRCUIT_ZONE.maxX && z >= CIRCUIT_ZONE.minZ && z <= CIRCUIT_ZONE.maxZ;
 
+// ───────── 도장 (차고) ─────────
+
+/** 0번은 공장 출고 색(무료). 나머지는 칠할 때마다 PAINT_COST */
+export const CAR_PAINTS: { name: string; color: string }[] = [
+  { name: '출고 색', color: '' },
+  { name: '퓨어 화이트', color: '#f2f2f4' },
+  { name: '미드나잇 블랙', color: '#121216' },
+  { name: '건메탈', color: '#4a4f58' },
+  { name: '로쏘 레드', color: '#c8102e' },
+  { name: '선셋 오렌지', color: '#f2701c' },
+  { name: '로열 골드', color: '#d4af37' },
+  { name: '라임 그린', color: '#7ed321' },
+  { name: '브리티시 그린', color: '#1f4d36' },
+  { name: '베이비 블루', color: '#7fb8ff' },
+  { name: '네이비', color: '#1c2f66' },
+  { name: '네온 퍼플', color: '#8b3dff' },
+  { name: '핫 핑크', color: '#ff4fa3' },
+  { name: '버건디', color: '#6e1426' },
+];
+export const PAINT_COST = 2_000;
+/** 장착한 차와 그 차에 칠한 색으로 실제 몸체 색 */
+export function paintOf(car: CarDef, paint?: Record<string, number>): string {
+  return CAR_PAINTS[paint?.[car.id] ?? 0]?.color || car.color;
+}
+
 // ───────── 친구끼리 레이스 ─────────
 
 export const RACE_LAPS = 3;

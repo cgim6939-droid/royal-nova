@@ -98,16 +98,20 @@ export class Room implements GameHost {
       nameOf: (pid) => this.nameOf(pid),
       carOf: (pid) => carOf(this.members.get(pid)?.look.equipped.car),
       betCap: (pid) => this.betCap(pid),
-      onPrize: (pid, prize, fee, place) => {
+      onResult: (pid, prize, fee, place, ms) => {
         const m = this.members.get(pid);
-        if (m) this.onRace(m.accountId, prize, fee, place);
+        if (m) this.onRace(m.accountId, prize, fee, place, ms);
       },
     });
   }
 
   readonly race: Race;
-  /** 레이스 상금을 받았을 때 (시즌 점수·업적) */
-  onRace: (accountId: number, prize: number, fee: number, place: number) => void = () => {};
+  /** 레이스가 끝났을 때 참가자마다 (전적·시즌 점수·업적) */
+  onRace: (accountId: number, prize: number, fee: number, place: number, ms: number) => void = () => {};
+  /** 지금 이 방에 있는 사람들의 계정 id */
+  accountIds(): number[] {
+    return this.online().map((m) => m.accountId);
+  }
 
   /** 게임마다 따로 주는 창구: 칩을 걸고 받을 때 어느 게임인지 기록한다 */
   private hostFor(game: GameId): GameHost {

@@ -136,13 +136,14 @@ function wheel(r: number, side: number, st: Style): { root: THREE.Group; spin: T
   return { root, spin };
 }
 
-export function carModel(def: CarDef): THREE.Group {
+/** color: 차고에서 칠한 색 (없으면 출고 색) */
+export function carModel(def: CarDef, color = def.color): THREE.Group {
   const d = DIMS[def.body];
   const st = STYLE[def.body];
   const g = new THREE.Group();
   g.name = 'car';
   const paint = new THREE.MeshPhysicalMaterial({
-    color: def.color, roughness: 0.16, metalness: 0.7, clearcoat: 1, clearcoatRoughness: 0.03,
+    color, roughness: 0.16, metalness: 0.7, clearcoat: 1, clearcoatRoughness: 0.03,
     ...(def.body === 'hyper' ? { iridescence: 0.6, iridescenceIOR: 1.6 } : {}),
   });
   const clear = d.wheel * 0.55;

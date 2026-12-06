@@ -30,6 +30,8 @@ export type Equipped = Partial<Record<Slot, string>>;
 export interface Look {
   appearance: Appearance;
   equipped: Equipped;
+  /** 차 id → CAR_PAINTS 번호 (shared/cars.ts) */
+  paint?: Record<string, number>;
 }
 
 export const DEFAULT_APPEARANCE: Appearance = { body: 'm', skin: 1, hair: 'short', hairColor: 0, top: 0, bottom: 2 };

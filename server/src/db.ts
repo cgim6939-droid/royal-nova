@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { dirname } from 'node:path';
-import { START_CHIPS } from '../../shared/protocol.ts';
+import { START_CHIPS, type RaceStatRow } from '../../shared/protocol.ts';
+import { CARS, CAR_PAINTS, PAINT_COST } from '../../shared/cars.ts';
 import { randomAppearance, sanitizeAppearance, type Appearance, type Equipped, type Look, type Slot } from '../../shared/look.ts';
 import { ITEM_BY_ID } from '../../shared/items.ts';
 import { BIZ_UNLOCK, BOX_UNLOCK, RARITY_UNLOCK, lockedMsg } from '../../shared/limits.ts';
@@ -81,6 +82,7 @@ export class AccountStore {
         score INTEGER NOT NULL,
         PRIMARY KEY (account_id, season)
       );
+      CREATE TABLE IF NOT EXISTS race_stats (account_id INTEGER PRIMARY KEY, races INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, podiums INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS laps (account_id INTEGER PRIMARY KEY, ms INTEGER NOT NULL, car TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS season_paid (season INTEGER PRIMARY KEY, paid_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS market (
@@ -109,12 +111,14 @@ export class AccountStore {
     add('achv', "TEXT NOT NULL DEFAULT '[]'");
     add('freespin', "TEXT NOT NULL DEFAULT ''");
     add('daycaps', "TEXT NOT NULL DEFAULT '{}'");
+    add('paint', "TEXT NOT NULL DEFAULT '{}'");
     add('notices', "TEXT NOT NULL DEFAULT '[]'");
     // 서버 점검용으로 만들었던 테스트 계정 정리 (랭킹에 '점검'이 잔뜩 보이던 것)
     this.db.exec("DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검')");
     this.db.exec("DELETE FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검'");
     this.db.exec('DELETE FROM goods WHERE account_id NOT IN (SELECT id FROM accounts)');
     this.db.exec('DELETE FROM market WHERE seller_id NOT IN (SELECT id FROM accounts)');
+    this.db.exec('DELETE FROM race_stats WHERE account_id NOT IN (SELECT id FROM accounts)');
   }
 
   /** 여러 줄을 한 번에: 중간에 실패하면 모두 되돌린다 */
@@ -226,15 +230,15 @@ export class AccountStore {
 
   profile(accountId: number): Profile {
     const r = this.db
-      .prepare('SELECT id, username, nickname, chips, appearance, equipped, inventory, businesses FROM accounts WHERE id = ?')
-      .get(accountId) as { id: number; username: string; nickname: string; chips: number; appearance: string; equipped: string; inventory: string; businesses: string };
+      .prepare('SELECT id, username, nickname, chips, appearance, equipped, inventory, businesses, paint FROM accounts WHERE id = ?')
+      .get(accountId) as { id: number; username: string; nickname: string; chips: number; appearance: string; equipped: string; inventory: string; businesses: string; paint: string };
     const appearance = sanitizeAppearance(safeJson(r.appearance)) ?? this.fixAppearance(accountId);
     return {
       id: r.id,
       username: r.username,
       nickname: r.nickname,
       chips: r.chips,
-      look: { appearance, equipped: (safeJson(r.equipped) ?? {}) as Equipped },
+      look: { appearance, equipped: (safeJson(r.equipped) ?? {}) as Equipped, paint: (safeJson(r.paint) ?? {}) as Record<string, number> },
       inventory: (safeJson(r.inventory) ?? []) as string[],
       businesses: (safeJson(r.businesses) ?? {}) as Record<string, number>,
     };
@@ -279,6 +283,41 @@ export class AccountStore {
     }
     this.db.prepare('UPDATE accounts SET equipped = ? WHERE id = ?').run(JSON.stringify(equipped), accountId);
     return null;
+  }
+
+  /** 차에 색 칠하기: 가진 차(또는 렌터카)만, 출고 색으로 되돌리는 건 무료 */
+  paintCar(accountId: number, carId: string, paint: number): string | null {
+    if (!Number.isInteger(paint) || paint < 0 || paint >= CAR_PAINTS.length) return '없는 색이에요';
+    const p = this.profile(accountId);
+    if (carId !== 'rental' && (!CARS[carId] || !p.inventory.includes(carId))) return '가지고 있지 않은 차예요';
+    const cur = p.look.paint?.[carId] ?? 0;
+    if (cur === paint) return '이미 그 색이에요';
+    if (paint !== 0 && this.spend(accountId, PAINT_COST) === null) return `칠하려면 ${PAINT_COST.toLocaleString()}칩이 필요해요`;
+    const next = { ...p.look.paint, [carId]: paint };
+    if (!paint) delete next[carId];
+    this.db.prepare('UPDATE accounts SET paint = ? WHERE id = ?').run(JSON.stringify(next), accountId);
+    return null;
+  }
+
+  /** 친구 레이스 한 판 결과 (place 0 = 기권/미완주) */
+  addRaceResult(accountId: number, place: number, ms: number) {
+    this.db.prepare('INSERT INTO race_stats (account_id) VALUES (?) ON CONFLICT(account_id) DO NOTHING').run(accountId);
+    this.db
+      .prepare('UPDATE race_stats SET races = races + 1, wins = wins + ?, podiums = podiums + ?, best = CASE WHEN ? > 0 AND (best = 0 OR ? < best) THEN ? ELSE best END WHERE account_id = ?')
+      .run(place === 1 ? 1 : 0, place >= 1 && place <= 3 ? 1 : 0, ms, ms, ms, accountId);
+  }
+
+  raceStats(ids: number[]): (RaceStatRow & { id: number })[] {
+    if (!ids.length) return [];
+    return this.db
+      .prepare(`SELECT a.id, a.nickname, COALESCE(r.races,0) AS races, COALESCE(r.wins,0) AS wins, COALESCE(r.podiums,0) AS podiums, COALESCE(r.best,0) AS best FROM accounts a LEFT JOIN race_stats r ON r.account_id = a.id WHERE a.id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids) as unknown as (RaceStatRow & { id: number })[];
+  }
+
+  raceTop(limit = 10): (RaceStatRow & { id: number })[] {
+    return this.db
+      .prepare('SELECT a.id, a.nickname, r.races, r.wins, r.podiums, r.best FROM race_stats r JOIN accounts a ON a.id = r.account_id WHERE r.races > 0 ORDER BY r.wins DESC, r.podiums DESC, r.best ASC LIMIT ?')
+      .all(limit) as unknown as (RaceStatRow & { id: number })[];
   }
 
   /** 사업을 열거나 한 단계 올린다 */

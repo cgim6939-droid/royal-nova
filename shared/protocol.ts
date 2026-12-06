@@ -32,6 +32,8 @@ export interface PlayerInfo {
 
 /** 노바 서킷 최고 랩 */
 export interface LapRow { nickname: string; ms: number; car: string; me: boolean }
+/** 친구 레이스 전적 */
+export interface RaceStatRow { nickname: string; races: number; wins: number; podiums: number; best: number; me?: boolean; here?: boolean }
 
 export interface AccountInfo {
   username: string;
@@ -164,6 +166,8 @@ export type ClientMsg =
   | { t: 'move'; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
   | { t: 'lap'; ms: number }
   | { t: 'race:open'; fee: number }
+  | { t: 'race:stats' }
+  | { t: 'car:paint'; car: string; paint: number }
   | { t: 'race:join' }
   | { t: 'race:leave' }
   | { t: 'race:lap'; lap: number }
@@ -216,6 +220,7 @@ export type ServerMsg =
   | { t: 'race'; race: RaceView | null }
   | { t: 'race:grid'; x: number; z: number; rotY: number }
   | { t: 'race:result'; results: RaceResult[]; fee: number }
+  | { t: 'raceStats'; me: RaceStatRow; top: RaceStatRow[]; room: RaceStatRow[] }
   | { t: 'chips'; id: string; chips: number }
   | { t: 'progress'; p: ProgressInfo; events?: ProgressEvent[] }
   | { t: 'level'; id: string; level: number }

@@ -21,7 +21,7 @@ function setup() {
     nameOf: (p) => p.toUpperCase(),
     carOf: (p) => (p === 'a' ? CARS.car_hyper : RENTAL),
     betCap: () => 1000,
-    onPrize: (p, prize, fee, place) => void prizes.push([p, prize, fee, place]),
+    onResult: (p, prize, fee, place) => void prizes.push([p, prize, fee, place]),
   };
   return { race: new Race(host), chips, sent, all, prizes };
 }
@@ -88,8 +88,40 @@ test('3명 레이스: 그리드 → 출발 → 바퀴·완주 검사 → 1·2등
     assert.equal(chips.b, 900 + p1);
     assert.equal(chips.c, 900 + p2);
     assert.equal(chips.a, 900);
-    assert.deepEqual(prizes.map((p) => p[0]), ['b', 'c']);
+    // 기권한 a 도 전적에 남는다 (0위)
+    assert.deepEqual(prizes.map((p) => [p[0], p[3]]).sort(), [['a', 0], ['b', 1], ['c', 2]]);
   } finally {
     mock.timers.reset();
   }
+});
+
+test('차 칠하기와 레이스 전적 저장', async () => {
+  const { AccountStore } = await import('../src/db.ts');
+  const { PAINT_COST } = await import('../../shared/cars.ts');
+  const s = new AccountStore(':memory:');
+  const a = s.register('painter', 'pw1234', '페인터');
+  const b = s.register('rival', 'pw1234', '라이벌');
+  assert.ok(typeof a !== 'string' && typeof b !== 'string');
+  // 렌터카는 누구나, 안 산 차는 못 칠한다
+  assert.match(s.paintCar(a.id, 'car_sport', 3) ?? '', /가지고 있지 않은/);
+  assert.equal(s.paintCar(a.id, 'rental', 99), '없는 색이에요');
+  assert.match(s.paintCar(a.id, 'rental', 4) ?? '', /칩이 필요/);
+  s.credit(a.id, 5000);
+  const c0 = s.getChips(a.id);
+  assert.equal(s.paintCar(a.id, 'rental', 4), null);
+  assert.equal(s.getChips(a.id), c0 - PAINT_COST);
+  assert.equal(s.profile(a.id).look.paint?.rental, 4);
+  assert.equal(s.paintCar(a.id, 'rental', 4), '이미 그 색이에요');
+  const before = s.getChips(a.id);
+  assert.equal(s.paintCar(a.id, 'rental', 0), null); // 출고 색은 무료
+  assert.equal(s.getChips(a.id), before);
+  assert.equal(s.profile(a.id).look.paint?.rental, undefined);
+
+  s.addRaceResult(a.id, 1, 40_000);
+  s.addRaceResult(a.id, 3, 38_000);
+  s.addRaceResult(a.id, 0, 0);
+  s.addRaceResult(b.id, 2, 41_000);
+  const [ra] = s.raceStats([a.id]);
+  assert.deepEqual({ races: ra.races, wins: ra.wins, podiums: ra.podiums, best: ra.best }, { races: 3, wins: 1, podiums: 2, best: 38_000 });
+  assert.deepEqual(s.raceTop().map((r) => r.nickname), ['페인터', '라이벌']);
 });

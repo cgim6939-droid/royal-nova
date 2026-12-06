@@ -1,6 +1,6 @@
 // 내 계정 정보(칩·외형·인벤토리·사업)를 들고 있다가 바뀌면 화면들에 알린다.
 
-import type { AccountInfo, ServerMsg } from '../../../shared/protocol.ts';
+import type { AccountInfo, RaceStatRow, ServerMsg } from '../../../shared/protocol.ts';
 import type { ProgressEvent, ProgressInfo } from '../../../shared/progress.ts';
 import type { Listing } from '../../../shared/boxes.ts';
 
@@ -23,6 +23,12 @@ class ProfileStore {
   }
   onMarket(fn: (notice?: string) => void) {
     this.marketListeners.add(fn);
+  }
+  /** 레이스 전적 (차고 앱을 열면 받아 온다) */
+  raceStats: { me: RaceStatRow; top: RaceStatRow[]; room: RaceStatRow[] } | null = null;
+  private raceStatListeners = new Set<() => void>();
+  onRaceStats(fn: () => void) {
+    this.raceStatListeners.add(fn);
   }
   private spinListeners = new Set<(index: number, goods: string[]) => void>();
   onSpin(fn: (index: number, goods: string[]) => void) {
@@ -110,6 +116,10 @@ class ProfileStore {
       case 'notice':
         if (this.noticeListeners.size) for (const fn of this.noticeListeners) fn(msg.text);
         else this.noticeBacklog.push(msg.text);
+        return true;
+      case 'raceStats':
+        this.raceStats = { me: msg.me, top: msg.top, room: msg.room };
+        for (const fn of this.raceStatListeners) fn();
         return true;
       case 'market':
         this.listings = msg.listings;
