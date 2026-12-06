@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { softBox } from './soft.ts';
 import {
-  BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, SALON, TABLES, ZONES, dealerSpot, type TableSpot,
+  BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, SALON, TABLES, ZONES, dealerSpot, type GameId, type TableSpot,
 } from '../../../shared/world.ts';
 import { TABLE_TOP_Y } from '../../../shared/dice.ts';
 import { randomAppearance } from '../../../shared/look.ts';
@@ -38,6 +38,8 @@ export interface Interior {
   root: THREE.Group;
   /** 딜러·바텐더 (안 보일 때는 애니메이션도 쉰다) */
   people: THREE.Object3D[];
+  /** 테이블별 딜러 (말풍선·몸짓) */
+  dealers: Map<GameId, Figure>;
   update(dt: number, t: number): void;
 }
 
@@ -249,6 +251,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
 
   // ── 딜러 + 칩 더미 ──
   const people: Figure[] = [];
+  const dealers = new Map<GameId, Figure>();
   for (const spot of TABLES) {
     if (!DEALER_GAMES.includes(spot.game)) continue;
     const p = dealerSpot(spot);
@@ -259,6 +262,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
     fig.root.traverse((o) => (o.userData.noShadow = true)); // 딜러는 테이블 뒤라 그림자가 거의 안 보임 → 그림자 계산 생략
     root.add(fig.root);
     people.push(fig);
+    dealers.set(spot.game, fig);
     if (spot.game !== 'sicbo') chipStacks(root, spot);
   }
   flushChips(root);
@@ -287,6 +291,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
   return {
     root,
     people: people.map((f) => f.root),
+    dealers,
     update(dt, t) {
       ambience(dt, t);
       for (const f of people) if (f.root.visible && root.visible) f.update(dt, 0);

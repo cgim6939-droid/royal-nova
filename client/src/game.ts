@@ -31,6 +31,7 @@ import { RaceUi } from './ui/race.ts';
 import { JackpotTicker } from './ui/jackpot.ts';
 import { Ghost } from './scene/ghost.ts';
 import { GoldRushView } from './scene/goldRush.ts';
+import { Ambience } from './ui/ambience.ts';
 import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
 import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT, CIRCUIT_ZONE, DRIFT_BOOST_MS, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
@@ -82,6 +83,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     const avatar = new Avatar(p.nickname, p.look, p.id === welcome.you, p.level ?? 1);
     avatar.setPhone(p.phone);
     if (p.drive) avatar.setDrive(true);
+    else if (welcome.room.kind === 'circuit') avatar.prepareCar(); // 나중에 탈 때 안 끊기게 미리
     avatar.root.position.set(p.x, 0, p.z);
     avatar.root.rotation.y = p.rotY;
     avatar.target = { x: p.x, z: p.z, rotY: p.rotY };
@@ -147,6 +149,12 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       ? new THREE.Vector3(atTable.x, 0.97, atTable.z)
       : me.avatar.root.position.clone().setY(0.02);
     winFx.burst(at, tier);
+    // 딜러가 축하하고 근처 손님이 박수
+    if (atTable) {
+      const lines = tier >= 2 ? ['대박!!! 축하드립니다 💰', '오늘의 주인공이시네요! 👑', '엄청난데요?! 🔥'] : ['축하드립니다! 🎉', '나이스! 👏', '운이 좋으시네요 😎', '한 판 더 가시죠? 🍀'];
+      world.dealerSay(atTable.game, lines[Math.floor(Math.random() * lines.length)], 'clap');
+    }
+    if (tier >= 1) world.guests?.react(at.x, at.z, tier >= 2);
   });
   const myLevel = () => profile.account?.progress.level ?? 1;
   // 테이블 이름표에 자물쇠: 레벨이 오르면 바로 풀린다
@@ -178,6 +186,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       return;
     }
     atTable = spot;
+    world.dealerSay(spot.game, greeting(spot, me.info.nickname), 'wave');
     input.enabled = false;
     input.releaseAll();
     document.body.classList.add('at-table');
@@ -194,6 +203,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   };
   const leaveTable = () => {
     if (!atTable) return;
+    if (Math.random() < 0.6) world.dealerSay(atTable.game, ['또 오세요! 👋', '좋은 밤 되세요 ✨', '행운을 빌어요 🍀'][Math.floor(Math.random() * 3)], 'wave');
     atTable = null;
     input.enabled = true;
     document.body.classList.remove('at-table');
@@ -231,6 +241,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const circuitMode = welcome.room.kind === 'circuit';
   // 도박장 방: 위쪽에 전체 잭팟 전광판, 내가 터뜨리면 폭죽
   if (!circuitMode) new JackpotTicker();
+  // 배경 소리·엔진음·발소리
+  const amb = new Ambience(circuitMode ? 'circuit' : 'casino');
+  let stepDist = 0;
+  let chatterIn = 15;
   // 황금 칩 러시 (도박장 방): 칩 줍는 연출은 내 자리에서 터진다
   const gold = new GoldRushView(world.scene, welcome.you, (t, k) => hud.toast(t, k), (pos, lv) => winFx.burst(pos, lv));
   profile.onJackpotWin((_n, amount, you) => you && celebrate(amount, 3));
@@ -458,7 +472,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         if (m) {
           const who = [...players.values()].find((p) => p.info.nickname === m[1] && p.info.id !== welcome.you);
           const amount = Number(m[2].replace(/,/g, ''));
-          if (who) winFx.burst(who.avatar.root.position.clone().setY(0.02), amount >= 50_000 ? 2 : 1);
+          if (who) {
+            winFx.burst(who.avatar.root.position.clone().setY(0.02), amount >= 50_000 ? 2 : 1);
+            world.guests?.react(who.avatar.root.position.x, who.avatar.root.position.z, amount >= 50_000);
+          }
         }
       }
         hud.system(msg.text);
@@ -514,11 +531,20 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 셰이더를 로딩 화면에서 미리 만들어 둔다 (처음 보는 물체가 화면에 들어올 때 뚝 끊기는 것 방지)
   setLoading(0.95, '조명 켜는 중… 💡');
   rig.update(0, me.avatar.root.position);
+  // 서킷: 내 차와 고스트 차도 미리 만들어 같이 컴파일 (차에 탈 때 끊김 방지)
+  // 사람 몸도 같이 보이게 해서 컴파일 (서킷은 차에 탄 채 시작해서 몸이 숨어 있다)
+  const wasDriving = me.avatar.driving;
+  if (wasDriving) me.avatar.setDrive(false);
+  const warm: THREE.Object3D[] = circuitMode ? [me.avatar.prepareCar(), ghost.prepare(myCar())] : [];
+  for (const o of warm) o.visible = true;
   try {
-    await world.renderer.compileAsync(world.scene, rig.camera);
+    await world.warmup(rig.camera);
   } catch {
     // 지원 안 하면 첫 프레임에 만든다
   }
+  // 서킷은 차에 탄 채로 시작하니 내 차는 그대로 보이게 둔다
+  for (const o of warm) o.visible = false;
+  if (wasDriving) me.avatar.setDrive(true);
   setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
@@ -712,6 +738,29 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     const gameDt = Math.min(Math.max(rawDt, 0), 1);
     for (const g of games.values()) g.update(gameDt);
     winFx.update(dt);
+    {
+      const p = me.avatar.root.position;
+      amb.update(dt, { x: p.x, z: p.z, car: driving ? { speed: carSpeed, slip: Math.abs(slip), boost: performance.now() < boostUntil } : null });
+      // 발소리: 걸은 거리만큼 (달리면 보폭이 길다)
+      if (!driving && !atTable) {
+        stepDist += Math.hypot(p.x - prevX, p.z - prevZ);
+        const stride = mv.run ? 1.15 : 0.8;
+        if (stepDist > stride) {
+          stepDist = 0;
+          sfx.step(p.z < HALL_BOX.maxZ + FACADE_DEPTH);
+        }
+      }
+      // 가끔 근처 딜러가 한마디 (앉아 있는 테이블 말고)
+      chatterIn -= dt;
+      if (chatterIn <= 0 && !circuitMode) {
+        chatterIn = 18 + Math.random() * 20;
+        const near = TABLES.filter((t) => t !== atTable && Math.hypot(t.x - p.x, t.z - p.z) < 10);
+        if (near.length) {
+          const t = near[Math.floor(Math.random() * near.length)];
+          world.dealerSay(t.game, CHATTER[Math.floor(Math.random() * CHATTER.length)]);
+        }
+      }
+    }
     gold.update(dt, me.avatar.root.position, rig.camera);
 
     // 먼 테이블 간판은 흐리게, 살롱 칸막이 너머 간판은 숨긴다 (아치 근처에서는 보이게)
@@ -737,6 +786,25 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     paintLocks();
     updateSlotScreens(gameDt);
   });
+}
+
+const CHATTER = ['자, 베팅하세요~ 🎲', '좋은 밤입니다 ✨', '이 테이블 오늘 잘 터져요 😉', '한 판 하고 가세요!', '행운의 여신이 와 있어요 🍀', '칩 바꿔 드릴까요? 🪙'];
+
+/** 테이블에 앉으면 딜러 인사 */
+function greeting(spot: TableSpot, nick: string): string {
+  const by: Partial<Record<GameId, string>> = {
+    roulette: `어서 오세요, ${nick}님! 숫자를 골라 보세요 🎡`,
+    blackjack: `환영합니다, ${nick}님. 21을 노려 보시죠 🃏`,
+    baccarat: `${nick}님, 플레이어? 뱅커? 🂡`,
+    holdem: `${nick}님, 자리 준비됐습니다 ♠️`,
+    craps: `주사위 던질 준비 되셨나요, ${nick}님? 🎲`,
+    sicbo: `${nick}님, 주사위 세 개의 운을 믿어 보세요 🎲`,
+    dragon: `용이냐 호랑이냐, ${nick}님! 🐉🐯`,
+    hilo: `높을까요 낮을까요? ${nick}님 🔼🔽`,
+    keno: `${nick}님, 행운의 숫자를 찍어 보세요 🔢`,
+    mines: `${nick}님, 지뢰 조심하세요 💣`,
+  };
+  return by[spot.game] ?? `어서 오세요, ${nick}님! 행운을 빌어요 🍀`;
 }
 
 /** 테이블 가장자리까지 거리 (회전 고려) */

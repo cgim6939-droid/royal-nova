@@ -14,6 +14,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { Guests } from './guests.ts';
+import type { Emote } from './figure.ts';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { ENTRANCE, FACADE_DEPTH, HALL, TABLES, WORLD, type GameId, type TableSpot } from '../../../shared/world.ts';
 
@@ -58,6 +60,12 @@ export interface World {
   render(camera: THREE.Camera): void;
   /** 그림자를 이 위치 주변에만 그린다 (보통 내 캐릭터) */
   follow(pos: THREE.Vector3): void;
+  /** 걸어 다니는 손님 (도박장 방만) */
+  guests: Guests | null;
+  /** 셰이더를 미리 만든다 (지금 숨은 물체 포함, 실제 화면과 같은 설정으로) */
+  warmup(camera: THREE.Camera): Promise<void>;
+  /** 테이블 딜러가 말풍선으로 말하고 몸짓을 한다 */
+  dealerSay(game: GameId, text: string, emote?: Emote): void;
   resize(w: number, h: number): void;
   /** 애니메이션 (문, 네온, 차, 딜러) — people: 문을 여는 사람들 위치 */
   update(dt: number, people: THREE.Vector3[]): void;
@@ -194,6 +202,10 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
         ...interior.people.map((o) => ({ o, x: o.position.x, z: o.position.z, r: 0.8 })),
       ]
     : [];
+  // 손님: 걸어 다니니 위치를 매번 읽는다
+  const guests = kind === 'casino' ? new Guests(scene, isMobile) : null;
+  const movers = guests?.hallRoots ?? [];
+  const dealerBubbles = new Map<GameId, { o: CSS2DObject; t: ReturnType<typeof setTimeout> }>();
   // 반대로 홀 안에서는, 정문이 화면에 안 잡히면 바깥(광장·건물 외벽)을 그리지 않는다. 조명이 든 묶음은 그대로 둔다
   // (조명 수가 바뀌면 셰이더를 다시 만들어 오히려 끊긴다)
   const extRoot = scene.getObjectByName('exterior');
@@ -226,6 +238,15 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
       const a = cx + (c.x - c.r - cx) * k, b = cx + (c.x + c.r - cx) * k;
       c.o.visible = b > ENTRANCE.x - doorHalf && a < ENTRANCE.x + doorHalf;
     }
+    for (const o of movers) {
+      if (!outside) {
+        o.visible = true;
+        continue;
+      }
+      const k = (cz - facadeZ) / (cz - o.position.z);
+      const a = cx + (o.position.x - 0.6 - cx) * k, b = cx + (o.position.x + 0.6 - cx) * k;
+      o.visible = b > ENTRANCE.x - doorHalf && a < ENTRANCE.x + doorHalf;
+    }
   };
 
   const timer = { t: 0 };
@@ -238,6 +259,38 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
     circuit,
     follow(pos) {
       focus.copy(pos);
+    },
+    guests,
+    async warmup(camera) {
+      // 실제로는 후처리 버퍼에 그리므로 셰이더 설정(색 공간·톤 매핑)이 화면 직접 그리기와 다르다.
+      // 같은 버퍼를 대상으로 해야 미리 만든 셰이더를 그대로 쓴다.
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(composer.readBuffer);
+      try {
+        await renderer.compileAsync(scene, camera);
+        // 드라이버는 셰이더를 '처음 쓸 때' 마무리하는 경우가 있다: 로딩 중에 미리 한 번씩 써서 끝내 둔다
+        for (const p of renderer.info.programs ?? []) (p as unknown as { getUniforms(): unknown }).getUniforms();
+      } finally {
+        renderer.setRenderTarget(prev);
+      }
+    },
+    dealerSay(game, text, emote) {
+      const fig = interior.dealers.get(game);
+      if (!fig) return;
+      const prev = dealerBubbles.get(game);
+      if (prev) {
+        clearTimeout(prev.t);
+        prev.o.removeFromParent();
+      }
+      const el = document.createElement('div');
+      el.className = 'npc-say dealer';
+      el.innerHTML = '<div class="bubble"></div>';
+      el.firstElementChild!.textContent = text;
+      const o = new CSS2DObject(el);
+      o.position.set(0, 2.05, 0);
+      fig.root.add(o);
+      dealerBubbles.set(game, { o, t: setTimeout(() => o.removeFromParent(), 3400) });
+      if (emote) fig.playEmote(emote);
     },
     render(camera) {
       renderPass.camera = camera;
@@ -281,6 +334,7 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
       interior.update(dt, timer.t);
       exterior.update(dt, timer.t, people);
       circuit.update(dt, timer.t);
+      guests?.update(dt, focus);
       tireFx.update(dt);
     },
   };

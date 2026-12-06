@@ -83,23 +83,38 @@ export class Avatar {
   private carId = 'rental';
   private paint: Record<string, number> = {};
   private car: THREE.Group | null = null;
+  /** 내린 차는 버리지 않고 숨겨 둔다: 다시 탈 때 새로 만들면 그 순간 화면이 뚝 끊긴다 */
+  private parked: THREE.Group | null = null;
   get driving() {
     return !!this.car;
+  }
+  /** 장착한 차를 미리 만들어 둔다 (숨긴 채). 돌려준 차를 잠깐 보이게 해서 셰이더를 미리 만들 수 있다 */
+  prepareCar(): THREE.Group {
+    const def = carOf(this.carId);
+    const color = paintOf(def, this.paint);
+    if (this.parked && (this.parked.userData.carId !== def.id || this.parked.userData.color !== color)) {
+      this.root.remove(this.parked);
+      this.parked.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.parked = null;
+    }
+    if (!this.parked) {
+      this.parked = carModel(def, color);
+      this.parked.userData.carId = def.id;
+      this.parked.userData.color = color;
+      this.parked.visible = false;
+      this.root.add(this.parked);
+    }
+    return this.parked;
   }
   /** 차에 타기/내리기: 타면 몸을 숨기고 그 자리에 장착한 차(없으면 렌터카)를 둔다 */
   setDrive(on: boolean) {
     if (on === !!this.car) return;
     if (on) {
-      const def = carOf(this.carId);
-      const color = paintOf(def, this.paint);
-      this.car = carModel(def, color);
-      this.car.userData.carId = def.id;
-      this.car.userData.color = color;
-      this.root.add(this.car);
+      this.car = this.prepareCar();
+      this.car.visible = true;
       this.figure.root.visible = false;
     } else if (this.car) {
-      this.root.remove(this.car);
-      this.car.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.car.visible = false;
       this.car = null;
       this.figure.root.visible = true;
     }

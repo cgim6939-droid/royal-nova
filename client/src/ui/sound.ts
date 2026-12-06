@@ -16,6 +16,12 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
+/** 배경음·엔진음처럼 계속 나는 소리용: 오디오가 켜져 있으면 컨텍스트와 마스터 출력 */
+export function audioBus(): { a: AudioContext; out: GainNode } | null {
+  const a = audio();
+  return a && master ? { a, out: master } : null;
+}
+
 function noiseBurst(duration: number, freq: number, q: number, gain: number, when = 0) {
   const a = audio();
   if (!a || !master) return;
@@ -101,6 +107,26 @@ export const sfx = {
   },
   message() {
     tone(880, 0.08, 0.05, 0, 'sine');
+  },
+  /** 발소리: 안(카펫)은 둔하게, 밖(돌바닥)은 또렷하게 */
+  step(indoor: boolean) {
+    noiseBurst(0.06, indoor ? 260 + Math.random() * 80 : 1300 + Math.random() * 500, indoor ? 1.2 : 2.2, indoor ? 0.16 : 0.1);
+  },
+  /** 멀리서 칩 쌓는 소리 */
+  clink(gain = 0.04) {
+    const f = 3800 + Math.random() * 1600;
+    tone(f, 0.05, gain, 0, 'triangle');
+    tone(f * 1.33, 0.04, gain * 0.7, 0.045, 'triangle');
+  },
+  /** 멀리 슬롯머신 당첨 멜로디 */
+  slotChime(gain = 0.03) {
+    const base = [523, 659, 784, 1047];
+    base.forEach((f, i) => tone(f, 0.12, gain, i * 0.07, 'square'));
+  },
+  /** 멀리서 들리는 경적 */
+  horn(gain = 0.025) {
+    tone(392, 0.32, gain, 0, 'sawtooth');
+    tone(494, 0.32, gain * 0.8, 0, 'sawtooth');
   },
   get muted() {
     return muted;

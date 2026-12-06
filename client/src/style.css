@@ -1400,3 +1400,10 @@ body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
   .gold-countdown b { font-size: 72px; }
   body:has(#game-panel:not(.hidden)) .gold-arrow { display: none; }
 }
+
+/* ───────── NPC 말풍선 (딜러·손님) ───────── */
+.npc-say { position: relative; width: 0; height: 0; pointer-events: none; }
+.npc-say .bubble { bottom: 6px; font-size: 12px; animation: npcpop .25s cubic-bezier(.2, 1.5, .4, 1) both; }
+.npc-say.dealer .bubble { background: linear-gradient(180deg, #2a1d08, #171006); color: #ffe7a8; border: 1px solid rgba(255, 207, 110, .7); }
+.npc-say.dealer .bubble::after { border-top-color: #171006; }
+@keyframes npcpop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }

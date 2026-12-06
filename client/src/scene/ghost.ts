@@ -105,6 +105,12 @@ export class Ghost {
     this.model.rotation.y = pts[a + 2] + dr * k;
   }
 
+  /** 로딩 때 미리 만들어 둔다 (처음 고스트가 나올 때 끊기지 않게) */
+  prepare(car: string): THREE.Object3D {
+    this.ensureModel(car);
+    return this.model!;
+  }
+
   private ensureModel(car: string) {
     if (this.model && this.modelCar === car) return;
     if (this.model) this.scene.remove(this.model);
