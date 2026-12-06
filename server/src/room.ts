@@ -329,6 +329,9 @@ export class Room implements GameHost {
       case 'race:finish':
         fail(this.race.finish(id, Number(msg.ms)));
         return;
+      case 'race:bet':
+        fail(this.race.bet(id, String(msg.on), Number(msg.amount)));
+        return;
       case 'race:drift':
         this.race.drift(id, Number(msg.pts));
         return;

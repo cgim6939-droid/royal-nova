@@ -1433,3 +1433,14 @@ body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
 .combo-pop b { font-size: .62em; color: #fff; font-style: normal; }
 .combo-pop.x1 b { font-size: .5em; }
 @media (max-width: 700px) { .combo-pop { font-size: 36px; } .combo-pop.x4, .combo-pop.x5 { font-size: 44px; } }
+
+/* ───────── 구경꾼 배팅 ───────── */
+.race-panel.bet { width: 240px; border-color: rgba(126, 224, 161, .45); }
+.race-panel.bet li { align-items: center; }
+.race-panel.bet li span { display: flex; flex-direction: column; }
+.race-panel.bet li span i { font-style: normal; font-size: 10px; color: var(--muted); }
+.race-panel .bet-go { padding: 3px 9px; border-radius: 8px; font-size: 11px; font-weight: 900; background: linear-gradient(180deg, #7ee0a1, #3fae6a); color: #06210f; border: 0; cursor: pointer; }
+.bet-amts { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; margin-top: 7px; }
+.bet-amts button { padding: 5px 0; border-radius: 8px; font-size: 11px; font-weight: 800; }
+.bet-amts button.on { background: var(--gold-grad); color: #2a1d05; }
+.bet-mine { margin-top: 6px; font-size: 11px; color: #9ff0bf; line-height: 1.4; }

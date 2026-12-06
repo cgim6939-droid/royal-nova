@@ -5,8 +5,8 @@
 
 import type { ServerMsg } from '../../shared/protocol.ts';
 import {
-  DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_FEES, RACE_JOIN_MS, RACE_LAPS, RACE_MAX, RACE_MAX_MS,
-  gridSlot, minLapMs, racePrizes, type CarDef, type RaceMode, type RaceResult, type RaceView,
+  DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_BET_AMOUNTS, RACE_COUNTDOWN_MS, RACE_FEES, RACE_JOIN_MS, RACE_LAPS, RACE_MAX, RACE_MAX_MS,
+  betPot, gridSlot, minLapMs, racePrizes, type CarDef, type RaceBet, type RaceMode, type RaceResult, type RaceView,
 } from '../../shared/cars.ts';
 
 export interface RaceHost {
@@ -28,6 +28,7 @@ interface Racer { id: string; name: string; lap: number; ms?: number; place?: nu
 export class Race {
   private phase: RaceView['phase'] | null = null;
   private mode: RaceMode = 'race';
+  private bets: RaceBet[] = [];
   private hostName = '';
   private fee = 0;
   private racers: Racer[] = [];
@@ -41,7 +42,7 @@ export class Race {
   view(): RaceView | null {
     if (!this.phase) return null;
     return {
-      mode: this.mode, phase: this.phase, host: this.hostName, fee: this.fee, laps: RACE_LAPS, left: Math.max(0, this.until - Date.now()),
+      mode: this.mode, bets: this.bets.map((b) => ({ ...b })), phase: this.phase, host: this.hostName, fee: this.fee, laps: RACE_LAPS, left: Math.max(0, this.until - Date.now()),
       racers: this.racers.map(({ id, name, lap, ms, place, score }) => ({ id, name, lap, ms, place, score })),
     };
   }
@@ -78,12 +79,60 @@ export class Race {
   join(pid: string, silent = false): string | null {
     if (this.phase !== 'lobby') return '지금은 참가할 수 있는 레이스가 없어요';
     if (this.racers.some((r) => r.id === pid)) return null;
+    if (this.bets.some((b) => b.id === pid)) return '배팅한 사람은 직접 달릴 수 없어요';
     if (this.racers.length >= RACE_MAX) return `레이스는 ${RACE_MAX}명까지예요`;
     if (this.fee > this.h.betCap(pid)) return `지금 레벨에서는 참가비 ${this.h.betCap(pid).toLocaleString()}칩까지 낼 수 있어요`;
     if (this.fee && !this.h.spend(pid, this.fee)) return '참가비가 부족해요';
     this.racers.push({ id: pid, name: this.h.nameOf(pid), lap: 0, car: this.h.carOf(pid), score: 0 });
     if (!silent) this.publish();
     return null;
+  }
+
+  /** 구경꾼 배팅: 모집·카운트다운 중에만, 참가자는 못 건다. 한 사람은 한 선수에게만 (더 걸면 쌓인다) */
+  bet(pid: string, on: string, amount: number): string | null {
+    if (this.phase !== 'lobby' && this.phase !== 'countdown') return '출발 전에만 걸 수 있어요';
+    if (this.racers.some((r) => r.id === pid)) return '직접 달리는 사람은 걸 수 없어요';
+    const target = this.racers.find((r) => r.id === on);
+    if (!target) return '그 선수는 없어요';
+    if (!RACE_BET_AMOUNTS.includes(amount)) return '금액이 잘못됐어요';
+    const mine = this.bets.find((b) => b.id === pid);
+    if (mine && mine.on !== on) return `이미 ${this.racers.find((r) => r.id === mine.on)?.name ?? '다른 선수'}님에게 걸었어요`;
+    if ((mine?.amount ?? 0) + amount > this.h.betCap(pid)) return `지금 레벨에서는 ${this.h.betCap(pid).toLocaleString()}칩까지 걸 수 있어요`;
+    if (!this.h.spend(pid, amount)) return '칩이 부족해요';
+    if (mine) mine.amount += amount;
+    else this.bets.push({ id: pid, name: this.h.nameOf(pid), on, amount });
+    this.h.system(`💸 ${this.h.nameOf(pid)}님이 ${target.name}님 우승에 ${amount.toLocaleString()}칩!`);
+    this.publish();
+    return null;
+  }
+  /** 배팅을 모두 돌려준다 (취소·무효) */
+  private refundBets(only?: string) {
+    this.bets = this.bets.filter((b) => {
+      if (only && b.on !== only) return true;
+      this.h.refund(b.id, b.amount);
+      this.h.sendTo(b.id, { t: 'race:betResult', bet: b.amount, won: b.amount, refund: true });
+      return false;
+    });
+  }
+  /** 우승자에게 건 사람끼리 건 만큼 나눈다. 아무도 못 맞혔으면 전부 돌려준다 */
+  private settleBets(winner: string) {
+    if (!this.bets.length) return;
+    const total = this.bets.reduce((t, b) => t + b.amount, 0);
+    const right = this.bets.filter((b) => b.on === winner);
+    const rightSum = right.reduce((t, b) => t + b.amount, 0);
+    if (!rightSum) return this.refundBets();
+    const pot = betPot(total, rightSum);
+    const hits: string[] = [];
+    for (const b of this.bets) {
+      const won = b.on === winner ? Math.floor((pot * b.amount) / rightSum) : 0;
+      if (won) {
+        this.h.credit(b.id, won);
+        hits.push(`${b.name} +${won.toLocaleString()}`);
+      }
+      this.h.sendTo(b.id, { t: 'race:betResult', bet: b.amount, won });
+    }
+    this.bets = [];
+    this.h.system(`🎯 배팅 적중: ${hits.join(', ')}칩`);
   }
 
   /** 레이스에서 빠지기 (모집 중이면 참가비를 돌려준다, 달리는 중이면 기권) */
@@ -93,6 +142,7 @@ export class Race {
     if (this.phase === 'lobby') {
       if (this.fee) this.h.refund(pid, this.fee);
       this.racers.splice(i, 1);
+      this.refundBets(pid); // 빠진 선수에게 건 돈은 돌려준다
       if (!this.racers.length) return this.cancel('참가자가 없어 레이스가 취소됐어요');
     } else if (this.racers[i].place === undefined) {
       this.racers[i].lap = -1; // 기권
@@ -103,6 +153,7 @@ export class Race {
 
   private cancel(text: string) {
     for (const r of this.racers) if (this.fee) this.h.refund(r.id, this.fee);
+    this.refundBets();
     this.reset();
     this.h.system(`🏁 ${text}`);
     this.publish();
@@ -112,6 +163,7 @@ export class Race {
     this.timer = null;
     this.phase = null;
     this.racers = [];
+    this.bets = [];
   }
 
   private countdown() {
@@ -201,6 +253,7 @@ export class Race {
     const unpaid = prizes.slice(results.length).reduce((t, p) => t + p, 0);
     results[0].prize += unpaid;
     for (const x of results) if (x.prize > 0) this.h.credit(x.id, x.prize);
+    this.settleBets(results[0].id);
     for (const r of this.racers) {
       const x = results.find((y) => y.id === r.id);
       this.h.onResult(r.id, x?.prize ?? 0, this.fee, x?.place ?? 0, x?.ms ?? 0);
@@ -218,6 +271,7 @@ export class Race {
   dispose() {
     if (this.phase === 'lobby' || this.phase === 'countdown' || this.phase === 'racing') {
       for (const r of this.racers) if (this.fee) this.h.refund(r.id, this.fee);
+      this.refundBets();
     }
     this.reset();
   }

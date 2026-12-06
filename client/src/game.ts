@@ -24,6 +24,7 @@ import { HoldemGame } from './games/holdem.ts';
 import { RULES } from './games/rules.ts';
 import type { Phone } from './ui/phone.ts';
 import { profile } from './ui/profile.ts';
+import { won } from '../../shared/format.ts';
 import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
@@ -72,7 +73,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   const hud = new Hud(net, welcome.you, welcome.room);
   const duel = new DuelUi(net, welcome.you, (t, k) => hud.toast(t, k));
-  const race = new RaceUi(net, welcome.you, (t, k) => hud.toast(t, k));
+  const race = new RaceUi(net, welcome.you, (t, k) => hud.toast(t, k), () => players.get(welcome.you)?.info.level ?? 1);
   hud.onDuel = (p) => duel.ask(p);
   hud.onLeave = () => net.send({ t: 'room:leave' });
 
@@ -430,6 +431,13 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
       case 'race:result':
         race.showResult(msg.results, msg.fee);
+        break;
+      case 'race:betResult':
+        if (msg.refund) hud.toast(`💸 배팅 ${won(msg.bet)}칩을 돌려받았어요`);
+        else if (msg.won) {
+          hud.toast(`🎯 배팅 적중! ${won(msg.won)}칩 받았어요 (순이익 +${won(msg.won - msg.bet)}칩)`, 'big');
+          sfx.win(2);
+        } else hud.toast(`💸 아쉽게 빗나갔어요 (-${won(msg.bet)}칩)`, 'bad');
         break;
       case 'laps':
         world.circuit.setBoard(msg.top);

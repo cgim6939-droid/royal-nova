@@ -180,6 +180,8 @@ export type ClientMsg =
   | { t: 'race:finish'; ms: number }
   /** 드리프트 배틀 중 드리프트 하나가 끝날 때마다 (콤보 배율 포함 점수) */
   | { t: 'race:drift'; pts: number }
+  /** 구경꾼: 참가자 on 의 우승에 건다 */
+  | { t: 'race:bet'; on: string; amount: number }
   | { t: 'lap:top' }
   | { t: 'chat'; text: string }
   | { t: 'gift'; to: string; amount: number }
@@ -234,6 +236,8 @@ export type ServerMsg =
   | { t: 'gold:take'; coin: number; id: string; name: string; amount: number; big: boolean }
   | { t: 'race:grid'; x: number; z: number; rotY: number }
   | { t: 'race:result'; results: RaceResult[]; fee: number }
+  /** 내 배팅 결과 (돌려받으면 refund) */
+  | { t: 'race:betResult'; bet: number; won: number; refund?: boolean }
   | { t: 'raceStats'; me: RaceStatRow; top: RaceStatRow[]; room: RaceStatRow[] }
   | { t: 'chips'; id: string; chips: number }
   | { t: 'progress'; p: ProgressInfo; events?: ProgressEvent[] }

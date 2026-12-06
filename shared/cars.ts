@@ -85,6 +85,20 @@ export const RACE_COUNTDOWN_MS = 5_000;
 export const RACE_MAX_MS = 240_000;
 export const RACE_FEE_CUT = 0.05;
 export const RACE_MAX = 8;
+/** 구경꾼 배팅: 모집·카운트다운 동안 참가하지 않은 사람이 우승자를 맞힌다. 맞힌 사람은 건 돈을 돌려받고, 틀린 사람들 돈(5% 수수료 뺀)을 건 만큼 나눈다 */
+export const RACE_BET_AMOUNTS = [50, 100, 200, 500, 1_000, 5_000];
+export const RACE_BET_CUT = 0.05;
+export interface RaceBet { id: string; name: string; on: string; amount: number }
+/** 이 선수에게 걸면 받는 배당 (건 돈 × 배당). 아무도 안 걸었으면 0 */
+export function betOdds(bets: RaceBet[], on: string): number {
+  const total = bets.reduce((t, b) => t + b.amount, 0);
+  const mine = bets.filter((b) => b.on === on).reduce((t, b) => t + b.amount, 0);
+  return mine ? betPot(total, mine) / mine : 0;
+}
+/** 맞힌 사람들이 나눌 돈: 자기들이 건 돈 + 틀린 사람들 돈의 95% */
+export function betPot(total: number, right: number): number {
+  return right + Math.floor((total - right) * (1 - RACE_BET_CUT));
+}
 /** 참가비 고르기 (0 = 명예만) */
 export const RACE_FEES = [0, 100, 500, 1_000, 5_000, 10_000];
 /** 상금: 3명 이상이면 1등 70% · 2등 30%, 아니면 1등이 다 */
@@ -110,6 +124,8 @@ export type RaceMode = 'race' | 'drift';
 export interface RaceRacer { id: string; name: string; lap: number; ms?: number; place?: number; score?: number }
 export interface RaceView {
   mode: RaceMode;
+  /** 구경꾼 배팅 */
+  bets: RaceBet[];
   phase: 'lobby' | 'countdown' | 'racing';
   host: string;
   fee: number;

@@ -3,7 +3,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, type RaceHost } from '../src/race.ts';
-import { CARS, DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_JOIN_MS, RENTAL, minLapMs, racePrizes } from '../../shared/cars.ts';
+import { CARS, betOdds, DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_JOIN_MS, RENTAL, minLapMs, racePrizes } from '../../shared/cars.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 
 function setup() {
@@ -166,6 +166,77 @@ test('드리프트 배틀: 점수 상한 → 60초 뒤 점수 순 상금, 바퀴
     // 3명: 상금 285 → 1등 a(3000) 199, 2등 b(2200) 86, c 는 0점이라 등수 없음
     assert.deepEqual(prizes.sort(), [['a', 199, 100, 1], ['b', 86, 100, 2], ['c', 0, 100, 0]]);
     assert.equal(chips.a, 900 + 199);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('구경꾼 배팅: 맞힌 사람끼리 건 만큼 나누고, 참가자는 못 건다', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { race, chips, sent } = setup();
+    chips.d = 1000;
+    chips.e = 1000;
+    race.open('a', 0);
+    race.join('b');
+    assert.match(race.bet('a', 'b', 100)!, /직접 달리는/);
+    assert.match(race.bet('c', 'b', 300)!, /금액/);
+    assert.equal(race.bet('c', 'a', 500), null);
+    assert.equal(race.bet('d', 'a', 100), null);
+    assert.equal(race.bet('e', 'b', 1000), null);
+    assert.match(race.bet('e', 'a', 100)!, /이미/);
+    assert.match(race.join('e')!, /배팅한/);
+    // 배당: (a 에 건 600 + 틀린 1000의 95%) / 600
+    assert.equal(betOdds(race.view()!.bets, 'a').toFixed(3), (1550 / 600).toFixed(3));
+    mock.timers.tick(RACE_JOIN_MS + 10);
+    mock.timers.tick(RACE_COUNTDOWN_MS + 10);
+    // a(하이퍼카)가 3바퀴 완주
+    const t = minLapMs(CARS.car_hyper);
+    for (let l = 1; l < 3; l++) {
+      mock.timers.tick(t);
+      race.lap('a', l);
+    }
+    mock.timers.tick(t);
+    assert.equal(race.finish('a', t * 3), null);
+    race.leave('b');
+    mock.timers.tick(2000);
+    // 나눌 돈 1550: c 500/600 → 1291, d 100/600 → 258, e 는 잃음
+    assert.equal(chips.c, 500 + 1291);
+    assert.equal(chips.d, 900 + 258);
+    assert.equal(chips.e, 0);
+    assert.ok(sent.some((x) => x.to === 'e' && x.msg.t === 'race:betResult' && x.msg.won === 0));
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('구경꾼 배팅: 레이스가 취소되면 돌려준다', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { race, chips } = setup();
+    race.open('a', 0);
+    race.bet('c', 'a', 500);
+    assert.equal(chips.c, 500);
+    mock.timers.tick(RACE_JOIN_MS + 10); // 1명이라 취소
+    assert.equal(chips.c, 1000);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('구경꾼 배팅: 혼자 걸어 맞히면 본전 (수수료는 틀린 돈에서만)', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { race, chips } = setup();
+    race.open('a', 0, 'drift');
+    race.join('b');
+    race.bet('c', 'a', 500);
+    mock.timers.tick(RACE_JOIN_MS + 10);
+    mock.timers.tick(RACE_COUNTDOWN_MS + 10);
+    mock.timers.tick(1000);
+    race.drift('a', 1000);
+    mock.timers.tick(DRIFT_BATTLE_MS);
+    assert.equal(chips.c, 1000);
   } finally {
     mock.timers.reset();
   }

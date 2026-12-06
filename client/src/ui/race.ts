@@ -1,8 +1,9 @@
 // 친구 레이스 화면: 레이스 열기(참가비), 참가 알림, 순위판, 3·2·1·GO, 결과 시상대.
 
 import type { Net } from '../net.ts';
-import { DRIFT_BATTLE_MS, RACE_FEES, RACE_LAPS, type RaceMode, type RaceResult, type RaceView } from '../../../shared/cars.ts';
+import { DRIFT_BATTLE_MS, RACE_BET_AMOUNTS, RACE_FEES, betOdds, RACE_LAPS, type RaceMode, type RaceResult, type RaceView } from '../../../shared/cars.ts';
 import { won } from '../../../shared/format.ts';
+import { maxBet } from '../../../shared/limits.ts';
 import { sfx } from './sound.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -17,8 +18,9 @@ export class RaceUi {
   private modal: HTMLElement | null = null;
   private lastCount = -1;
   private near = false;
+  private betAmt = RACE_BET_AMOUNTS[0];
 
-  constructor(private net: Net, private meId: string, private toast: (t: string, k?: 'big' | 'bad') => void) {
+  constructor(private net: Net, private meId: string, private toast: (t: string, k?: 'big' | 'bad') => void, private level: () => number = () => 1) {
     this.btn = document.createElement('button');
     this.btn.className = 'race-btn hidden';
     this.btn.innerHTML = '🏁 레이스 열기';
@@ -126,8 +128,44 @@ export class RaceUi {
     this.paintPanel();
   }
 
+  /** 구경꾼 화면: 선수별 배당·응원, 출발 전엔 걸기 버튼 */
+  private paintBetPanel(v: RaceView) {
+    const drift = v.mode === 'drift';
+    const open = v.phase === 'lobby' || v.phase === 'countdown';
+    const mine = v.bets.find((b) => b.id === this.meId);
+    const pool = v.bets.reduce((t, b) => t + b.amount, 0);
+    // 내 레벨로 걸 수 있는 금액만
+    const amts = RACE_BET_AMOUNTS.filter((a) => a <= maxBet(this.level()));
+    if (!amts.includes(this.betAmt)) this.betAmt = amts[amts.length - 1] ?? RACE_BET_AMOUNTS[0];
+    const order = drift ? [...v.racers].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)) : [...v.racers].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || b.lap - a.lap);
+    this.panel.classList.remove('hidden');
+    this.panel.classList.toggle('drift', drift);
+    this.panel.classList.add('bet');
+    this.panel.innerHTML = `<b>💸 ${drift ? '드리프트 배틀' : '레이스'} 배팅</b><small>${open ? '우승자를 맞히면 건 만큼 나눠 가져요' : '출발! 응원하세요'} · 판돈 ${won(pool)}칩</small>
+      ${open && !mine ? `<div class="bet-amts">${amts.map((a) => `<button class="${a === this.betAmt ? 'on' : ''}" data-amt="${a}">${won(a)}</button>`).join('')}</div>` : ''}
+      <ol>${order.map((r) => {
+        const fans = v.bets.filter((b) => b.on === r.id);
+        const odds = betOdds(v.bets, r.id);
+        const state = r.lap < 0 ? '기권' : drift ? `${(r.score ?? 0).toLocaleString()}점` : r.place ? `${r.place}위` : v.phase === 'racing' ? `${Math.max(0, r.lap)}/${RACE_LAPS}` : '';
+        const can = open && (!mine || mine.on === r.id);
+        return `<li class="${mine?.on === r.id ? 'me' : ''} ${r.lap < 0 ? 'dnf' : ''}"><span>${esc(r.name)}<i>${fans.length ? `👥${fans.length} · ×${odds.toFixed(1)}` : '아직 아무도'}</i></span><em>${state}</em>${can ? `<button class="bet-go" data-on="${r.id}">걸기</button>` : ''}</li>`;
+      }).join('')}</ol>
+      ${mine ? `<div class="bet-mine">내 배팅: ${esc(v.racers.find((r) => r.id === mine.on)?.name ?? '')} · ${won(mine.amount)}칩 · 맞히면 약 ${won(Math.floor(mine.amount * betOdds(v.bets, mine.on)))}칩</div>` : ''}`;
+    for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-amt]')) {
+      b.onclick = () => {
+        this.betAmt = Number(b.dataset.amt);
+        this.paintPanel();
+      };
+    }
+    for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-on]')) {
+      b.onclick = () => this.net.send({ t: 'race:bet', on: b.dataset.on!, amount: this.betAmt });
+    }
+  }
+
   private paintPanel() {
     const v = this.view;
+    if (v && !this.inRace && v.racers.length) return this.paintBetPanel(v);
+    this.panel.classList.remove('bet');
     if (!v || !this.inRace) {
       this.panel.classList.add('hidden');
       return;
