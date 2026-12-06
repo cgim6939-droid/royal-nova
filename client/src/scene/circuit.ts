@@ -1,7 +1,7 @@
 // 노바 서킷: 광장 동쪽의 경기장 모양 트랙. 연석, 출발 게이트, 관중석, 조명탑, 주차장, 기록판.
 
 import * as THREE from 'three';
-import { CIRCUIT, CIRCUIT_GATE, CIRCUIT_ZONE, PARKING, RENTAL, START_X, CARS } from '../../../shared/cars.ts';
+import { BOOST_PADS, CIRCUIT, CIRCUIT_GATE, CIRCUIT_ZONE, PARKING, RENTAL, START_X, CARS } from '../../../shared/cars.ts';
 import type { LapRow } from '../../../shared/protocol.ts';
 import { softBox } from './soft.ts';
 import { neonText } from './textures.ts';
@@ -233,5 +233,45 @@ export function buildCircuit(scene: THREE.Scene): Circuit {
     if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = true;
   });
   scene.add(root);
-  return { root, setBoard, update: () => {} };
+
+  // ── 부스트 패드: 흐르는 화살표 (움직이니까 굽는 root 가 아니라 scene 에 바로) ──
+  const pc = document.createElement('canvas');
+  pc.width = 128;
+  pc.height = 256;
+  const pg = pc.getContext('2d')!;
+  pg.fillStyle = '#04121c';
+  pg.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 2; i++) {
+    const y = 40 + i * 128;
+    const gr = pg.createLinearGradient(0, y + 70, 0, y);
+    gr.addColorStop(0, 'rgba(0,200,255,.15)');
+    gr.addColorStop(1, '#7ff6ff');
+    pg.fillStyle = gr;
+    pg.beginPath();
+    pg.moveTo(64, y);
+    pg.lineTo(118, y + 54);
+    pg.lineTo(98, y + 74);
+    pg.lineTo(64, y + 40);
+    pg.lineTo(30, y + 74);
+    pg.lineTo(10, y + 54);
+    pg.closePath();
+    pg.fill();
+  }
+  const padTex = new THREE.CanvasTexture(pc);
+  padTex.colorSpace = THREE.SRGBColorSpace;
+  padTex.wrapT = THREE.RepeatWrapping;
+  padTex.repeat.set(1, 2);
+  const padMat = new THREE.MeshBasicMaterial({ map: padTex, color: new THREE.Color(1.6, 1.6, 1.6), toneMapped: false });
+  for (const p of BOOST_PADS) {
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 6), padMat);
+    pad.rotation.set(0, p.dir < 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    pad.rotateX(-Math.PI / 2);
+    pad.position.set(p.x, 0.035, p.z);
+    scene.add(pad);
+    const rim = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 6.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 1.4, 2), toneMapped: false }));
+    rim.rotation.copy(pad.rotation);
+    rim.position.set(p.x, 0.03, p.z);
+    scene.add(rim);
+  }
+  return { root, setBoard, update: (dt) => { padTex.offset.y -= dt * 1.4; } };
 }

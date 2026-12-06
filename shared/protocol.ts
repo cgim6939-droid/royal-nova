@@ -223,6 +223,9 @@ export type ServerMsg =
   | { t: 'moved'; id: string; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
   | { t: 'laps'; top: LapRow[]; best: number; last?: number; record?: boolean }
   | { t: 'race'; race: RaceView | null }
+  /** 잭팟 판돈이 바뀌었을 때 (몇 초에 한 번) */
+  | { t: 'jackpot'; pool: number }
+  | { t: 'jackpot:win'; name: string; amount: number; you: boolean }
   | { t: 'race:grid'; x: number; z: number; rotY: number }
   | { t: 'race:result'; results: RaceResult[]; fee: number }
   | { t: 'raceStats'; me: RaceStatRow; top: RaceStatRow[]; room: RaceStatRow[] }

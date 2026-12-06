@@ -45,6 +45,9 @@ export class CameraRig {
   private look = new THREE.Vector3();
   private pos = new THREE.Vector3();
   private portraitBoost = 1;
+  /** 시야각 배율 (차 부스트 때 넓힌다) */
+  fovKick = 1;
+  private baseFov = LANDSCAPE_VFOV;
   private safe = { right: 0, bottom: 0 };
   private first = true;
   private returning = 0;
@@ -61,10 +64,12 @@ export class CameraRig {
     if (aspect < 1) {
       // 세로 화면: 가로 시야각을 TARGET_HFOV로 맞추는 세로 시야각 (너무 왜곡되지 않게 상한)
       const v = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(TARGET_HFOV) / 2) / aspect);
-      this.camera.fov = Math.min(THREE.MathUtils.radToDeg(v), 88);
+      this.baseFov = Math.min(THREE.MathUtils.radToDeg(v), 88);
+      this.camera.fov = this.baseFov * this.fovKick;
       this.portraitBoost = 1.15;
     } else {
-      this.camera.fov = LANDSCAPE_VFOV;
+      this.baseFov = LANDSCAPE_VFOV;
+      this.camera.fov = this.baseFov * this.fovKick;
       this.portraitBoost = 1;
     }
     this.applyViewOffset(w, h);
@@ -134,6 +139,11 @@ export class CameraRig {
   }
 
   update(dt: number, avatar: THREE.Vector3) {
+    const fov = this.baseFov * this.fovKick;
+    if (Math.abs(this.camera.fov - fov) > 0.02) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
     const k = (rate: number) => (this.first ? 1 : 1 - Math.exp(-rate * dt));
 
     if (this.table) {

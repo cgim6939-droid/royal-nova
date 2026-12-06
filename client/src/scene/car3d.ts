@@ -479,6 +479,7 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
   g.userData.wheels = spins;
   g.userData.steer = steer;
   g.userData.wheelR = d.wheel;
+  g.userData.dims = { W: d.W, L: d.L };
 
   g.traverse((o) => {
     if ((o as THREE.Mesh).isMesh && !o.userData.noShadow) o.castShadow = true;

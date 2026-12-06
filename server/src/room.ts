@@ -60,6 +60,8 @@ export interface GameHost {
   betCap(playerId: string): number;
   /** 봇에게서 딴 칩을 하루 한도 안에서 허락받는다. 허락된 만큼 돌려준다 */
   botWin(playerId: string, amount: number): number;
+  /** 슬롯 한 판마다 잭팟 추첨: 터지면 받을 칩 (지급은 게임이 한다), 아니면 0 */
+  jackpot(playerId: string, bet: number): number;
 }
 
 export class Room implements GameHost {
@@ -107,6 +109,8 @@ export class Room implements GameHost {
   }
 
   readonly race: Race;
+  /** 슬롯 잭팟 추첨 (server.ts 가 판돈을 관리한다) */
+  onJackpot: (accountId: number, nickname: string, bet: number) => number = () => 0;
   kind: RoomKind = 'casino';
   /** 레이스가 끝났을 때 참가자마다 (전적·시즌 점수·업적) */
   onRace: (accountId: number, prize: number, fee: number, place: number, ms: number) => void = () => {};
@@ -125,6 +129,7 @@ export class Room implements GameHost {
       broadcast: (msg) => this.broadcast(msg),
       system: (text) => this.system(text),
       botWin: (pid, amount) => this.botWin(pid, amount),
+      jackpot: (pid, bet) => this.jackpot(pid, bet),
       spend: (pid, amount) => {
         // 레벨 제한: 안 열린 게임, 한도를 넘는 베팅은 거절하고 이유를 남긴다 (홀덤 바이인은 한도 제외)
         const lv = this.members.get(pid)?.level ?? 1;
@@ -447,6 +452,11 @@ export class Room implements GameHost {
 
   betCap(playerId: string): number {
     return maxBet(this.members.get(playerId)?.level ?? 1);
+  }
+
+  jackpot(playerId: string, bet: number): number {
+    const m = this.members.get(playerId);
+    return m ? this.onJackpot(m.accountId, m.nickname, bet) : 0;
   }
 
   botWin(playerId: string, amount: number): number {

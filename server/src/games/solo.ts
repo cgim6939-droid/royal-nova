@@ -45,9 +45,11 @@ export class Slots extends SoloGame<SlotState> {
     s.lastWin = won;
     s.spins++;
     // 릴이 멈춘 뒤 지급 (클라이언트 연출 2초)
-    setTimeout(() => won > 0 && this.host.credit(pid, won), 2100);
+    // 전체 서버 잭팟 추첨 (판돈은 모든 베팅의 1%가 모인 것)
+    const jackpot = this.host.jackpot(pid, bet);
+    setTimeout(() => won + jackpot > 0 && this.host.credit(pid, won + jackpot), 2100);
     if (won >= bet * 20) setTimeout(() => this.host.system(`🎰 ${this.host.nameOf(pid)}님 슬롯 잭팟! +${won.toLocaleString()}칩`), 2200);
-    this.push(pid, { kind: 'spin', wins, won, bet });
+    this.push(pid, { kind: 'spin', wins, won, bet, jackpot });
     this.host.broadcast({ t: 'slot:spin', id: pid, grid: s.grid, won });
     return null;
   }

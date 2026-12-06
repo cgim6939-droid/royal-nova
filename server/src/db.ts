@@ -7,6 +7,7 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto
 import { dirname } from 'node:path';
 import { START_CHIPS, type RaceStatRow } from '../../shared/protocol.ts';
 import { CARS, CAR_PAINTS, PAINT_COST } from '../../shared/cars.ts';
+import { JACKPOT_SEED } from '../../shared/jackpot.ts';
 import { randomAppearance, sanitizeAppearance, type Appearance, type Equipped, type Look, type Slot } from '../../shared/look.ts';
 import { ITEM_BY_ID } from '../../shared/items.ts';
 import { BIZ_UNLOCK, BOX_UNLOCK, RARITY_UNLOCK, lockedMsg } from '../../shared/limits.ts';
@@ -83,6 +84,7 @@ export class AccountStore {
         PRIMARY KEY (account_id, season)
       );
       CREATE TABLE IF NOT EXISTS race_stats (account_id INTEGER PRIMARY KEY, races INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, podiums INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS laps (account_id INTEGER PRIMARY KEY, ms INTEGER NOT NULL, car TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS season_paid (season INTEGER PRIMARY KEY, paid_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS market (
@@ -297,6 +299,24 @@ export class AccountStore {
     if (!paint) delete next[carId];
     this.db.prepare('UPDATE accounts SET paint = ? WHERE id = ?').run(JSON.stringify(next), accountId);
     return null;
+  }
+
+  /** 잭팟 판돈 (소수점까지 쌓고, 보여줄 땐 내린다) */
+  jackpotPool(): number {
+    const r = this.db.prepare("SELECT value FROM kv WHERE key = 'jackpot'").get() as { value: number } | undefined;
+    return r ? r.value : JACKPOT_SEED;
+  }
+  addJackpot(amount: number) {
+    if (!(amount > 0)) return;
+    this.db.prepare("INSERT INTO kv (key, value) VALUES ('jackpot', ?) ON CONFLICT(key) DO UPDATE SET value = value + ?").run(JACKPOT_SEED + amount, amount);
+  }
+  /** 잭팟이 터졌다: 판돈을 돌려주고 시드부터 다시 */
+  takeJackpot(): number {
+    return this.tx(() => {
+      const won = Math.floor(this.jackpotPool());
+      this.db.prepare("INSERT INTO kv (key, value) VALUES ('jackpot', ?) ON CONFLICT(key) DO UPDATE SET value = ?").run(JACKPOT_SEED, JACKPOT_SEED);
+      return won;
+    });
   }
 
   /** 친구 레이스 한 판 결과 (place 0 = 기권/미완주) */

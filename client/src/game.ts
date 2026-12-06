@@ -27,10 +27,11 @@ import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
 import { RaceUi } from './ui/race.ts';
+import { JackpotTicker } from './ui/jackpot.ts';
 import { Ghost } from './scene/ghost.ts';
 import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
-import { CIRCUIT, CIRCUIT_ZONE, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
+import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT, CIRCUIT_ZONE, DRIFT_BOOST_MS, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
 import { HALL as HALL_BOX, FACADE_DEPTH } from '../../shared/world.ts';
 
 const WALK_SPEED = 3.2;
@@ -225,11 +226,19 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // ───────── 자동차 ─────────
   // 차는 메뉴의 노바 서킷 방에서만 탄다 (도박장 방은 도박만). 서킷 트랙 밖 잔디는 느리게.
   const circuitMode = welcome.room.kind === 'circuit';
+  // 도박장 방: 위쪽에 전체 잭팟 전광판, 내가 터뜨리면 폭죽
+  if (!circuitMode) new JackpotTicker();
+  profile.onJackpotWin((_n, amount, you) => you && celebrate(amount, 3));
   $('help').textContent = circuitMode
-    ? 'W·S 가속/브레이크 · A·D 핸들 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
+    ? 'W·S 가속/브레이크 · A·D 핸들 · Shift+핸들 드리프트 · ⚡패드 부스트 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
     : 'WASD 이동 · Shift 달리기 · 드래그 시점 · 휠 확대 · E 게임 · P 폰 · I 가방 · M 미션 · H 도움말';
   let driving = false;
   let carSpeed = 0;
+  // 부스트 패드·드리프트
+  let boostUntil = 0;
+  let slip = 0; // 차체가 진행 방향보다 더 돌아간 각도 (드리프트)
+  let driftT = 0, driftScore = 0;
+  let bestDrift = Number(localStorage.getItem('casino.drift.best') ?? 0);
   /** 레이스에서 다 돈 바퀴 수 */
   let raceLap = 0;
   const lap = { start: 0, w: false, e: false, prevX: 0, best: 0 };
@@ -499,7 +508,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
-  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code };
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code, tp: (x: number, z: number, yaw: number) => { physics.teleport(x, z); facing = yaw; rig.yaw = yaw; } };
 
   // 서킷 방은 주차장에서 차에 탄 채로 시작한다
   if (circuitMode) {
@@ -524,6 +533,25 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       let vmax = car.speed;
       if (!inZone) vmax = Math.min(vmax, 9);
       else if (!onTrack(prevX, prevZ)) vmax *= 0.45;
+      // 부스트 패드를 밟으면 잠깐 최고 속도가 오른다
+      const tnow = performance.now();
+      if (inZone && !race.locked) {
+        for (const p of BOOST_PADS) {
+          if (Math.abs(prevX - p.x) < 3 && Math.abs(prevZ - p.z) < 2.6) {
+            if (tnow > boostUntil) {
+              sfx.boom();
+              hud.toast('⚡ 부스트!', 'big');
+            }
+            boostUntil = tnow + BOOST_MS;
+            carSpeed = Math.max(carSpeed, car.speed);
+          }
+        }
+      }
+      const boosting = tnow < boostUntil;
+      if (boosting) {
+        vmax *= BOOST_X;
+        carSpeed += car.accel * 1.2 * dt;
+      }
       // 카운트다운 중에는 출발선에 묶여 있다
       const thr = race.locked ? 0 : mv.y;
       if (race.locked) carSpeed = 0;
@@ -534,7 +562,30 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       carSpeed = Math.max(carSpeed, -5);
       // 핸들: 빠를수록 덜 꺾이고, 후진하면 반대로
       const grip = Math.min(1, Math.abs(carSpeed) / 5) * (1.9 - Math.min(0.8, Math.abs(carSpeed) / 40));
-      facing -= mv.x * grip * Math.sign(carSpeed) * dt;
+      // 드리프트: Shift(폰은 스틱 끝까지) + 핸들 + 빠를 때. 더 날카롭게 돌고, 차 꼬리가 밖으로 미끄러진다
+      const drifting = mv.run && Math.abs(mv.x) > 0.3 && carSpeed > 9 && inZone && !race.locked;
+      facing -= mv.x * grip * (drifting ? 1.45 : 1) * Math.sign(carSpeed) * dt;
+      slip += ((drifting ? -mv.x * 0.5 : 0) - slip) * (1 - Math.exp(-(drifting ? 5 : 8) * dt));
+      if (drifting) {
+        carSpeed -= 2.2 * dt;
+        driftT += dt;
+        driftScore += carSpeed * Math.abs(slip) * dt * 10;
+      } else if (driftT > 0) {
+        // 1초 넘게 이어 가면 끝날 때 짧은 부스트 + 점수
+        if (driftT > 1) {
+          boostUntil = Math.max(boostUntil, tnow + DRIFT_BOOST_MS);
+          const pts = Math.round(driftScore);
+          const best = pts > bestDrift;
+          if (best) {
+            bestDrift = pts;
+            localStorage.setItem('casino.drift.best', String(pts));
+          }
+          hud.toast(`💨 드리프트 ${pts.toLocaleString()}점${best ? ' · 개인 최고!' : ''} · 부스트!`, best ? 'big' : undefined);
+          sfx.coin();
+        }
+        driftT = 0;
+        driftScore = 0;
+      }
       let dx = -Math.sin(facing) * carSpeed * dt, dz = -Math.cos(facing) * carSpeed * dt;
       const want = Math.hypot(dx, dz);
       // 차로는 건물 안에 못 들어간다
@@ -543,9 +594,12 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       const got = Math.hypot(pos.x - prevX, pos.z - prevZ);
       if (want > 0.02 && got < want * 0.6) carSpeed *= 0.4; // 쾅
       me.avatar.root.position.set(pos.x, Math.max(0, pos.y), pos.z);
-      me.avatar.root.rotation.y = facing;
+      me.avatar.root.rotation.y = facing + slip;
       me.avatar.animate(dt, 0);
       rig.chase(facing, dt);
+      // 부스트 중엔 시야가 넓어져 더 빨라 보인다
+      const fovGoal = boosting ? 1.12 : 1;
+      rig.fovKick += (fovGoal - rig.fovKick) * (1 - Math.exp(-6 * dt));
       moving = Math.abs(carSpeed) > 0.3;
       // 랩: 서쪽·동쪽 끝을 다 돌고 출발선을 지나면 한 바퀴
       const { x0, x1, r, half } = CIRCUIT;
@@ -575,7 +629,9 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       const kmh = Math.round(Math.abs(carSpeed) * 3.6);
       const cur = race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
       const gh = ghost.target && lap.start && !race.racing ? `<div class="ghost-line">👻 고스트 ${(ghost.target / 1000).toFixed(2)}초</div>` : '';
-      driveHud.innerHTML = `<b>${kmh}</b><small>km/h</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>${gh}`;
+      const dr = driftT > 0.3 ? `<div class="drift-line">💨 드리프트 ${Math.round(driftScore).toLocaleString()}</div>` : '';
+      driveHud.classList.toggle('boost', boosting);
+      driveHud.innerHTML = `<b>${kmh}</b><small>km/h${boosting ? ' ⚡' : ''}</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>${gh}${dr}`;
     } else {
       rig.forward(fwd);
       const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
@@ -601,7 +657,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       const changed = Math.abs(pos.x - lastSent.x) > 0.01 || Math.abs(pos.z - lastSent.z) > 0.01 || Math.abs(facing - lastSent.rotY) > 0.02 || moving !== lastSent.moving || driving !== lastSent.drive;
       if (changed) {
         lastSent = { x: pos.x, z: pos.z, rotY: facing, moving, drive: driving };
-        net.send({ t: 'move', x: round(pos.x), z: round(pos.z), rotY: round(facing), moving, drive: driving });
+        net.send({ t: 'move', x: round(pos.x), z: round(pos.z), rotY: round(me.avatar.root.rotation.y), moving, drive: driving });
       }
     }
 

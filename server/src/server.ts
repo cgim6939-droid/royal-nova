@@ -1,6 +1,7 @@
 // 게임 서버: 연결마다 [로그인 전 → 로비 → 방 안] 상태를 거친다.
 // HTTP로는 빌드된 클라이언트 정적 파일을 제공한다.
 
+import { JACKPOT_CUT, jackpotChance } from '../../shared/jackpot.ts';
 import { createServer, type Server } from 'node:http';
 import { GOOD_BY_ID } from '../../shared/boxes.ts';
 import { backupStatus } from './backup.ts';
@@ -108,6 +109,14 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     send(c, { t: 'laps', top, best: store.bestLap(me), last, record });
   };
   const seasonTimer = setInterval(paySeasons, 10 * 60_000);
+  // 잭팟 판돈: 바뀌었으면 3초마다 모두에게 (로비 포함)
+  let jackpotDirty = false;
+  const jackpotTimer = setInterval(() => {
+    if (!jackpotDirty) return;
+    jackpotDirty = false;
+    const pool = Math.floor(store.jackpotPool());
+    for (const c2 of online.values()) send(c2, { t: 'jackpot', pool });
+  }, 3000);
   const progressTimer = setInterval(() => {
     for (const id of dirty) {
       const c = online.get(id);
@@ -158,6 +167,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     c.token = token;
     const away = store.claimOffline(account.id);
     send(c, { t: 'auth:ok', token, account: accountInfo(account) });
+    send(c, { t: 'jackpot', pool: Math.floor(store.jackpotPool()) });
     send(c, { t: 'lobby:rooms', rooms: roomList() });
     if (away > 0) send(c, { t: 'income', amount: away, chips: store.getChips(account.id), nextIncomeIn: nextIncomeIn(), offline: true });
     for (const text of store.takeNotices(account.id)) send(c, { t: 'notice', text });
@@ -200,6 +210,8 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
   function createRoom(c: Conn, name: string, maxPlayers: number, password: string, code?: string, kind: RoomKind = 'casino'): Room {
     const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store, (accountId, kind, game, amount) => {
       if (kind === 'bet') {
+        store.addJackpot(amount * JACKPOT_CUT);
+        jackpotDirty = true;
         progress.onBet(accountId, game, amount);
         extras.onBet(accountId, game, amount);
       } else {
@@ -208,6 +220,14 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       }
     });
     room.kind = kind;
+    room.onJackpot = (accountId, nickname, bet) => {
+      if (Math.random() >= jackpotChance(bet)) return 0;
+      const amount = store.takeJackpot();
+      jackpotDirty = true;
+      for (const r2 of rooms.values()) r2.system(`💎 ${nickname}님이 슬롯에서 전체 잭팟 ${amount.toLocaleString()}칩을 터뜨렸어요!`);
+      for (const c2 of online.values()) send(c2, { t: 'jackpot:win', name: nickname, amount, you: c2.account?.id === accountId });
+      return amount;
+    };
     room.onDuel = (w, l, amount, pot) => extras.onDuel(w, l, amount, pot);
     room.onRace = (id, prize, fee, place, ms) => {
       store.addRaceResult(id, place, ms);
@@ -550,6 +570,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         clearInterval(incomeTimer);
         clearInterval(progressTimer);
         clearInterval(seasonTimer);
+        clearInterval(jackpotTimer);
         for (const room of rooms.values()) room.dispose();
         for (const c of conns) c.ws.terminate();
         wss.close();

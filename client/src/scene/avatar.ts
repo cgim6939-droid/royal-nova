@@ -7,6 +7,7 @@ import { ITEM_BY_ID } from '../../../shared/items.ts';
 import { EMOJI_EMOTE, Figure } from './figure.ts';
 import { carOf, paintOf } from '../../../shared/cars.ts';
 import { animateCar, carModel } from './car3d.ts';
+import { tireFx } from './tireFx.ts';
 
 export class Avatar {
   readonly root = new THREE.Group();
@@ -144,8 +145,18 @@ export class Avatar {
   animate(dt: number, knownSpeed?: number) {
     const p = this.root.position;
     const last = (this.lastPos ??= p.clone());
-    const inst = knownSpeed ?? (dt > 0 ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0);
+    const mdx = p.x - last.x, mdz = p.z - last.z;
+    const inst = knownSpeed ?? (dt > 0 ? Math.hypot(mdx, mdz) / dt : 0);
     last.copy(p);
+    // 드리프트: 차가 보는 방향과 실제로 가는 방향이 많이 다르면 뒷바퀴에서 연기와 스키드 마크
+    if (this.car && inst > 6 && Math.hypot(mdx, mdz) > 0.01) {
+      let slip = this.root.rotation.y - Math.atan2(-mdx, -mdz);
+      slip = Math.atan2(Math.sin(slip), Math.cos(slip));
+      if (Math.abs(slip) > 0.22) {
+        const dims = this.car.userData.dims as { W: number; L: number } | undefined;
+        tireFx.emit(p.x, p.z, this.root.rotation.y, (dims?.W ?? 1.8) * 0.42, (dims?.L ?? 4.2) * 0.33, Math.min(1, Math.abs(slip) * 2));
+      }
+    }
     if (this.car && dt > 0) {
       // 바퀴 굴리기 + 앞바퀴 꺾기 (도는 방향은 몸 방향이 바뀐 양으로)
       let dy = this.root.rotation.y - this.lastYaw;

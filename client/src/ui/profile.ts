@@ -30,6 +30,18 @@ class ProfileStore {
   onRaceStats(fn: () => void) {
     this.raceStatListeners.add(fn);
   }
+  /** 전체 서버 잭팟 판돈 */
+  jackpot = 0;
+  private jackpotListeners = new Set<() => void>();
+  onJackpot(fn: () => void) {
+    this.jackpotListeners.add(fn);
+    return () => this.jackpotListeners.delete(fn);
+  }
+  private jackpotWinListeners = new Set<(name: string, amount: number, you: boolean) => void>();
+  onJackpotWin(fn: (name: string, amount: number, you: boolean) => void) {
+    this.jackpotWinListeners.add(fn);
+    return () => this.jackpotWinListeners.delete(fn);
+  }
   private spinListeners = new Set<(index: number, goods: string[]) => void>();
   onSpin(fn: (index: number, goods: string[]) => void) {
     this.spinListeners.add(fn);
@@ -116,6 +128,13 @@ class ProfileStore {
       case 'notice':
         if (this.noticeListeners.size) for (const fn of this.noticeListeners) fn(msg.text);
         else this.noticeBacklog.push(msg.text);
+        return true;
+      case 'jackpot':
+        this.jackpot = msg.pool;
+        for (const fn of this.jackpotListeners) fn();
+        return true;
+      case 'jackpot:win':
+        for (const fn of this.jackpotWinListeners) fn(msg.name, msg.amount, msg.you);
         return true;
       case 'raceStats':
         this.raceStats = { me: msg.me, top: msg.top, room: msg.room };

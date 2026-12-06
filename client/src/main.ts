@@ -12,6 +12,7 @@ import { Phone } from './ui/phone.ts';
 import { installRipples } from './ui/fx.ts';
 import { setLoading, startLoadingScreen } from './ui/loading.ts';
 import { showroom } from './ui/showroom.ts';
+import { showJackpotWin } from './ui/jackpot.ts';
 import { CAR_PAINTS, carOf, paintOf } from '../../shared/cars.ts';
 import { renderGamesStrip, renderRanking, renderTier, setupRanking, startMenuBackground } from './ui/menuDecor.ts';
 
@@ -90,6 +91,9 @@ async function main() {
   menuNet = net;
   // 시즌 보상 같은 알림: 메뉴든 게임 안이든 위에 크게 띄운다
   profile.onNotice((text) => setTimeout(() => flash(text, false), 600));
+  // 전체 잭팟: 메뉴 카지노 카드에 판돈, 누가 터뜨리면 어디서나 축하 화면
+  profile.onJackpot(() => ($('casino-art').dataset.pool = `💎 잭팟 ${profile.jackpot.toLocaleString()}칩`));
+  profile.onJackpotWin((name, amount, you) => showJackpotWin(name, amount, you));
   profile.on((a) => {
     account = a;
     if (!inGame) renderMe();

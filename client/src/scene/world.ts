@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { attachSlotScreens } from './slotScreens.ts';
 import { buildCircuit, type Circuit } from './circuit.ts';
+import { tireFx } from './tireFx.ts';
 import { softBox } from './soft.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -102,6 +103,7 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
   const interior = buildInterior(scene);
   const exterior = buildExterior(scene);
   const circuit = buildCircuit(scene);
+  tireFx.attach(scene);
   bakeStatic(circuit.root);
 
   const tables = new Map<GameId, THREE.Group>();
@@ -175,6 +177,8 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
       timer.t += dt;
       interior.update(dt, timer.t);
       exterior.update(dt, timer.t, people);
+      circuit.update(dt, timer.t);
+      tireFx.update(dt);
     },
   };
 }

@@ -110,5 +110,15 @@ export interface RaceView {
 }
 export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number }
 
-/** 이 차로 가능한 가장 빠른 랩(ms). 이보다 빠르면 부정으로 본다 */
-export const minLapMs = (car: CarDef) => Math.floor(((CIRCUIT_LENGTH * 0.85) / car.speed) * 1000);
+/** 부스트 패드: 트랙 한가운데 화살표. 밟으면 BOOST_MS 동안 최고 속도 ×BOOST_X */
+export const BOOST_PADS: { x: number; z: number; dir: 1 | -1 }[] = [
+  { x: (CIRCUIT.x0 + CIRCUIT.x1) / 2 - 12, z: CIRCUIT.r, dir: -1 }, // 앞 직선 (출발선 지나 서쪽으로)
+  { x: (CIRCUIT.x0 + CIRCUIT.x1) / 2, z: -CIRCUIT.r, dir: 1 }, // 뒤 직선 (동쪽으로)
+];
+export const BOOST_X = 1.3;
+export const BOOST_MS = 1500;
+/** 드리프트를 1초 넘게 이어 가면 끝날 때 받는 짧은 부스트 */
+export const DRIFT_BOOST_MS = 700;
+
+/** 이 차로 가능한 가장 빠른 랩(ms). 이보다 빠르면 부정으로 본다 (부스트 패드·드리프트 부스트 여유 포함) */
+export const minLapMs = (car: CarDef) => Math.floor(((CIRCUIT_LENGTH * 0.7) / car.speed) * 1000);

@@ -125,3 +125,18 @@ test('차 칠하기와 레이스 전적 저장', async () => {
   assert.deepEqual({ races: ra.races, wins: ra.wins, podiums: ra.podiums, best: ra.best }, { races: 3, wins: 1, podiums: 2, best: 38_000 });
   assert.deepEqual(s.raceTop().map((r) => r.nickname), ['페인터', '라이벌']);
 });
+
+test('전체 잭팟: 베팅 1%씩 쌓이고, 터지면 판돈을 주고 시드부터 다시', async () => {
+  const { AccountStore } = await import('../src/db.ts');
+  const { JACKPOT_SEED, jackpotChance } = await import('../../shared/jackpot.ts');
+  const s = new AccountStore(':memory:');
+  assert.equal(s.jackpotPool(), JACKPOT_SEED);
+  s.addJackpot(1.5);
+  s.addJackpot(2.25);
+  assert.equal(s.jackpotPool(), JACKPOT_SEED + 3.75);
+  s.addJackpot(1000);
+  assert.equal(s.takeJackpot(), JACKPOT_SEED + 1003);
+  assert.equal(s.jackpotPool(), JACKPOT_SEED);
+  assert.equal(jackpotChance(100), 0.0001);
+  assert.equal(jackpotChance(1e9), 0.01);
+});
