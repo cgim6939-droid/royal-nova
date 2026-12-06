@@ -1307,3 +1307,56 @@ button.wide { width: 100%; padding: 11px; border-radius: 14px; flex: none; }
   .jackpot-ticker b { font-size: 18px; }
   .jackpot-ticker i { display: none; }
 }
+
+/* ───────── 윷놀이 ───────── */
+.gp-body[data-game="yut"] .status[data-left]:not([data-left=""])::after { content: ' · ⏱ ' attr(data-left); color: var(--muted); font-weight: 600; }
+.yut-seats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.yut-seats .ys { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid transparent; font-size: 12px; min-width: 0; }
+.yut-seats .ys i { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 6px currentColor; }
+.yut-seats .ys span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yut-seats .ys em { font-style: normal; letter-spacing: 1px; color: #f6e27a; }
+.yut-seats .ys.turn { border-color: rgba(246, 226, 122, .7); background: rgba(246, 226, 122, .1); }
+.yut-seats .ys.me span { font-weight: 800; }
+.yut-seats .ys.out { opacity: .4; }
+.yut-board { width: 100%; max-width: 300px; margin: 8px auto 0; aspect-ratio: 1; }
+.yut-board svg { width: 100%; height: 100%; display: block; }
+.yb-bg { fill: #efe0bd; stroke: #8a1c1c; stroke-width: 1.6; }
+.yb-lines line { stroke: #2b1d12; stroke-width: .8; }
+.yb-node { fill: #f7ecd0; stroke: #2b1d12; stroke-width: .7; }
+.yb-node.big { fill: #8a1c1c; }
+.yb-start { font: 700 3.6px serif; fill: #f7ecd0; text-anchor: middle; pointer-events: none; }
+.yb-piece circle { stroke: #fff; stroke-width: .8; filter: drop-shadow(0 .6px .8px rgba(0, 0, 0, .5)); }
+.yb-piece text { font: 900 3.6px sans-serif; fill: #fff; text-anchor: middle; pointer-events: none; }
+.yb-piece.can { cursor: pointer; animation: ybpulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes ybpulse { 50% { transform: scale(1.18); } }
+.yb-target { fill: rgba(255, 255, 255, .25); stroke-width: 1; stroke-dasharray: 2 1.4; cursor: pointer; animation: ybspin 3s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes ybspin { to { transform: rotate(360deg); } }
+.yut-sticks { position: relative; display: flex; justify-content: center; align-items: center; gap: 8px; height: 58px; margin-top: 6px; }
+.yut-sticks i { width: 12px; height: 50px; border-radius: 6px; background: linear-gradient(90deg, #6b4220, #9a6634 50%, #6b4220); box-shadow: 0 3px 6px rgba(0, 0, 0, .4); }
+.yut-sticks i.flat { background: #f1d9a6; }
+.yut-sticks i.flat.mark { background: repeating-linear-gradient(0deg, #f1d9a6 0 10px, #b04a2a 10px 13px); }
+.yut-sticks i.roll { animation: stickroll .65s cubic-bezier(.3, 1.4, .5, 1) both; }
+.yut-sticks i:nth-child(2).roll { animation-delay: .04s; }
+.yut-sticks i:nth-child(3).roll { animation-delay: .08s; }
+.yut-sticks i:nth-child(4).roll { animation-delay: .12s; }
+@keyframes stickroll { 0% { transform: translateY(0) rotate(0); } 40% { transform: translateY(-34px) rotate(200deg); } 100% { transform: translateY(0) rotate(360deg); } }
+.yut-result { position: absolute; right: 4px; top: 50%; transform: translateY(-50%) scale(.5); opacity: 0; font: 900 26px/1 Georgia, serif; text-shadow: 0 0 12px currentColor; }
+.yut-result.show { opacity: 1; transform: translateY(-50%) scale(1); transition: transform .3s cubic-bezier(.2, 1.6, .4, 1), opacity .2s; }
+.yut-result.r4, .yut-result.r5 { font-size: 34px; }
+.yut-pending { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
+.yut-pending .yp { padding: 6px 14px; border-radius: 999px; font-weight: 800; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .18); }
+.yut-pending .yp.on { background: var(--gold-grad); color: #1d1405; border-color: transparent; }
+.yut-pending .yp.back { color: #ff9b9b; }
+.yut-pending .yp.back.on { color: #6b0d0d; }
+.yut-act { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.yut-act .yut-throw small { font-size: 10px; opacity: .7; margin-left: 6px; }
+.yut-lobby { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.yut-lobby .row { display: flex; gap: 6px; }
+.yut-lobby .row button { flex: 1; }
+.yut-log { margin-top: 8px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 760px) {
+  body:has(#game-panel:not(.hidden)) .jackpot-ticker { display: none; }
+  .yut-board { max-width: 200px; margin-top: 4px; }
+  .yut-sticks { height: 44px; }
+  .yut-sticks i { height: 38px; }
+}

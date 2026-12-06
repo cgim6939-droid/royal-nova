@@ -3,7 +3,7 @@
 export type GameId =
   | 'slots' | 'blackjack' | 'roulette' | 'holdem' | 'baccarat' | 'craps' | 'sicbo'
   | 'hilo' | 'crash' | 'plinko' | 'keno' | 'horse' | 'mines' | 'wheel'
-  | 'dragon' | 'vpoker' | 'tower';
+  | 'dragon' | 'vpoker' | 'tower' | 'yut';
 
 export interface TableSpot {
   game: GameId;
@@ -95,6 +95,8 @@ export const TABLES: TableSpot[] = [
   { game: 'mines', name: '마인스', x: -12, z: -23, rotY: 0, w: 2.2, d: 1.4, open: true },
   { game: 'crash', name: '크래시', x: 0, z: -27.4, rotY: 0, w: 5, d: 1.2, open: true },
   { game: 'tower', name: '타워', x: 12, z: -23, rotY: 0, w: 2.0, d: 1.2, open: true },
+  // 입구 옆 마당: 친구끼리 하는 윷놀이 (누구나)
+  { game: 'yut', name: '윷놀이', x: 14, z: 14.6, rotY: 0, w: 2.3, d: 2.3, open: true },
 ];
 
 /** 테이블 앞에서 게임 패널을 열 수 있는 거리 */

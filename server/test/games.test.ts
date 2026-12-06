@@ -375,3 +375,99 @@ test('드래곤 타이거: 승부와 타이 절반 환불', async () => {
     mock.timers.reset();
   }
 });
+
+test('윷놀이: 판 길·빽도·참먹이', async () => {
+  const { movePath, dest, distLeft, HOME, DONE, throwSticks } = await import('../../shared/yut.ts');
+  assert.deepEqual(movePath(HOME, 3), [1, 2, 3]);
+  assert.deepEqual(movePath(3, 2), [4, 5]);
+  assert.deepEqual(movePath(5, 3), [20, 21, 22]); // 모서리에 멈췄으면 지름길
+  assert.deepEqual(movePath(4, 3), [5, 6, 7]); // 지나가면 바깥길
+  assert.equal(dest(22, 2), 28); // 방에 멈췄으면 참먹이 쪽
+  assert.equal(dest(22, 3), 0);
+  assert.equal(dest(21, 3), 24); // 방을 지나가면 그대로
+  assert.equal(dest(26, 2), 27);
+  assert.equal(dest(19, 1), 0); // 참먹이에 멈춤
+  assert.equal(dest(0, 1), DONE); // 한 칸 더 가야 남
+  assert.equal(dest(18, 3), DONE); // 지나치면 남
+  assert.equal(dest(HOME, -1), null);
+  assert.equal(dest(5, -1), 4);
+  assert.equal(dest(20, -1), 5);
+  assert.equal(dest(1, -1), 0);
+  assert.equal(distLeft(HOME), 21);
+  assert.equal(distLeft(10), 7); // 25·26·방·27·28·참먹이·남
+  // 던지기 분포: 빽도는 도 넷 중 하나
+  const n: Record<number, number> = {};
+  let r = 0;
+  const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let i = 0; i < 16000; i++) n[throwSticks(rnd).result] = (n[throwSticks(rnd).result] ?? 0) + 1;
+  for (const k of [-1, 1, 2, 3, 4, 5]) assert.ok(n[k] > 0, `결과 ${k} 안 나옴`);
+});
+
+test('윷놀이: 사람 둘 + 봇 하나 끝까지, 상금 계산', async () => {
+  const { Yut } = await import('../src/games/yut.ts');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { host, chips } = fakeHost(['a', 'b']);
+    const g = new Yut(host);
+    assert.equal(g.action('a', 'open', { fee: 1000 }), null);
+    assert.equal(g.action('b', 'start', {}), '판을 연 사람이 시작할 수 있어요');
+    assert.equal(g.action('b', 'join', {}), null);
+    assert.equal(g.action('a', 'bot', {}), null);
+    assert.equal(chips.get('a'), 99_000);
+    assert.equal(g.action('a', 'start', {}), null);
+    let guard = 0;
+    while (g.state().phase === 'playing' && guard++ < 5000) {
+      const s = g.state();
+      const who = s.seats[s.turn].pid;
+      if (!who) {
+        mock.timers.tick(1200); // 봇 차례
+        continue;
+      }
+      if (s.canThrow) g.action(who, 'throw', {});
+      else if (s.pending.length) {
+        const best = (g as unknown as { bestMove(i: number): { piece: number; k: number } | null }).bestMove(s.turn);
+        if (best) g.action(who, 'move', best);
+        else mock.timers.tick(2000);
+      } else mock.timers.tick(2000);
+    }
+    const s = g.state();
+    assert.equal(s.phase, 'over');
+    const w = s.seats[s.winner!];
+    assert.ok(w.pieces.every((p) => p === 99));
+    if (w.pid) {
+      // 사람 둘 몫 1,900 + 봇 몫 950
+      assert.equal(s.prize, 2850);
+      assert.equal(chips.get(w.pid), 99_000 + 2850);
+    } else {
+      assert.equal(chips.get('a'), 99_000);
+      assert.equal(chips.get('b'), 99_000);
+    }
+    mock.timers.tick(10_000);
+    assert.equal(g.state().phase, 'idle');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('윷놀이: 모집 중 나가면 환불, 진행 중 기권하면 남은 사람이 이김', async () => {
+  const { Yut } = await import('../src/games/yut.ts');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { host, chips } = fakeHost(['a', 'b']);
+    const g = new Yut(host);
+    g.action('a', 'open', { fee: 500 });
+    g.action('b', 'join', {});
+    g.action('b', 'leave', {});
+    assert.equal(chips.get('b'), 100_000);
+    g.action('b', 'join', {});
+    g.action('a', 'start', {});
+    g.action('b', 'leave', {});
+    const s = g.state();
+    assert.equal(s.phase, 'over');
+    assert.equal(s.seats[s.winner!].pid, 'a');
+    assert.equal(chips.get('a'), 100_000 - 500 + 950);
+    assert.equal(chips.get('b'), 99_500);
+  } finally {
+    mock.timers.reset();
+  }
+});

@@ -93,7 +93,7 @@ export interface Mission {
 export const GAME_LABEL: Record<GameId, string> = {
   roulette: '룰렛', craps: '크랩스', crash: '크래시', baccarat: '바카라', holdem: '텍사스 홀덤', blackjack: '블랙잭',
   hilo: '하이로우', sicbo: '식보', keno: '키노', mines: '마인스', slots: '슬롯머신', plinko: '플링코', horse: '경마', wheel: '머니 휠',
-  dragon: '드래곤 타이거', vpoker: '비디오 포커', tower: '타워',
+  dragon: '드래곤 타이거', vpoker: '비디오 포커', tower: '타워', yut: '윷놀이',
 } as Record<GameId, string>;
 
 /** 한 판이 빨리 끝나는 게임은 목표 판 수를 늘린다 */

@@ -18,6 +18,7 @@ import { buildInterior } from './interior.ts';
 import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
 import { settingsFor, type QualityLevel } from './quality.ts';
+import { BIG_NODES as YUT_BIG, NODE_POS as YUT_POS } from '../../../shared/yut.ts';
 import { TRAY, TABLE_TOP_Y } from '../../../shared/dice.ts';
 import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, REDS, TOWER_FLOORS, WHEEL_ORDER, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS } from '../../../shared/games.ts';
 
@@ -312,6 +313,8 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       return videoPokerBank(spot);
     case 'tower':
       return towerModel(spot);
+    case 'yut':
+      return yutModel(spot);
     case 'plinko': {
       const g = new THREE.Group();
       const board = new THREE.Mesh(softBox(1.6, 2.2, 0.12), mat.base);
@@ -539,6 +542,73 @@ function vpokerPlate(): THREE.Texture {
 }
 
 /** 타워: 대리석 받침 위 유리 기둥, 그 안에 9층 × 최대 4칸의 발판. 발판 이름은 tt-층-칸 */
+/** 윷놀이 상: 나무 상 위에 한지 윷판, 옆에 윷가락 네 개 (말과 윷가락은 games/yut.ts 가 움직인다) */
+function yutModel(spot: TableSpot): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshPhysicalMaterial({ color: '#7a4a24', roughness: 0.45, clearcoat: 0.6 });
+  const top = roundedSlab(spot.w, spot.d, 0.08, 0.12, wood);
+  top.position.y = TABLE_TOP_Y - 0.12;
+  g.add(top);
+  // 상다리 (살짝 휜 개다리 대신 굵은 기둥 넷)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, TABLE_TOP_Y - 0.1, 12), wood);
+    leg.position.set(sx * (spot.w / 2 - 0.2), (TABLE_TOP_Y - 0.1) / 2, sz * (spot.d / 2 - 0.2));
+    g.add(leg);
+  }
+  const apron = new THREE.Mesh(softBox(spot.w - 0.3, 0.12, spot.d - 0.3), wood);
+  apron.position.y = TABLE_TOP_Y - 0.2;
+  g.add(apron);
+  // 윷판 (한지 + 먹)
+  const size = 1.5;
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#efe0bd';
+  x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 900; i++) {
+    x.fillStyle = `rgba(150,110,60,${Math.random() * 0.06})`;
+    x.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 6, 1 + Math.random() * 3);
+  }
+  x.strokeStyle = '#8a1c1c';
+  x.lineWidth = 10;
+  x.strokeRect(8, 8, 496, 496);
+  const P = (i: number) => [48 + YUT_POS[i][0] * 416, 48 + YUT_POS[i][1] * 416] as const;
+  x.strokeStyle = '#2b1d12';
+  x.lineWidth = 4;
+  x.beginPath();
+  x.moveTo(...P(0)); x.lineTo(...P(5)); x.lineTo(...P(10)); x.lineTo(...P(15)); x.closePath();
+  x.moveTo(...P(5)); x.lineTo(...P(15));
+  x.moveTo(...P(10)); x.lineTo(...P(0));
+  x.stroke();
+  YUT_POS.forEach((_, i) => {
+    const big = YUT_BIG.includes(i);
+    const [px, py] = P(i);
+    x.beginPath();
+    x.arc(px, py, big ? 26 : 15, 0, Math.PI * 2);
+    x.fillStyle = big ? '#8a1c1c' : '#f7ecd0';
+    x.fill();
+    x.lineWidth = 4;
+    x.strokeStyle = '#2b1d12';
+    x.stroke();
+  });
+  x.fillStyle = '#f7ecd0';
+  x.font = 'bold 22px serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText('출', ...P(0));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+  board.rotation.x = -Math.PI / 2;
+  board.position.y = TABLE_TOP_Y - 0.015;
+  board.name = 'yutBoard';
+  board.userData.size = size * (416 / 512);
+  board.userData.noShadow = true;
+  g.add(board);
+  return g;
+}
+
 function towerModel(spot: TableSpot): THREE.Group {
   const g = new THREE.Group();
   const brass = new THREE.MeshStandardMaterial({ color: '#b8933a', roughness: 0.3, metalness: 1 });

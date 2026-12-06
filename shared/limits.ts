@@ -22,6 +22,7 @@ export const GAME_UNLOCK: Record<GameId, number> = {
   mines: 12,
   crash: 14,
   tower: 16,
+  yut: 1,
 };
 
 /** 레벨별 한 번에 걸 수 있는 최대 칩 (함께 하는 게임은 한 판 합계) */

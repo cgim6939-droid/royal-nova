@@ -1,3 +1,4 @@
+import { YutGame } from './games/yut.ts';
 import { celebrate, onWin, reactToToast } from './ui/fx.ts';
 import { bindProgress, claimable, playProgressEvents, progressHtml } from './ui/progressUi.ts';
 import { openTutorial, tutorialSeen } from './ui/tutorial.ts';
@@ -127,6 +128,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     ['crash', (c) => new CrashGame(c)], ['horse', (c) => new HorseGame(c)], ['holdem', (c) => new HoldemGame(c)],
     ['wheel', (c) => new WheelGame(c)],
     ['dragon', (c) => new DragonGame(c)], ['vpoker', (c) => new VideoPokerGame(c)], ['tower', (c) => new TowerGame(c)],
+    ['yut', (c) => new YutGame(c)],
   ];
   for (const [id, make] of makers) {
     const g = make(ctxFor(id));

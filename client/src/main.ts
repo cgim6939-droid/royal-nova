@@ -322,7 +322,7 @@ function renderRooms(net: Net) {
   const people = rooms.reduce((n, r) => n + r.players, 0);
   const casinoPeople = rooms.filter((r) => r.kind !== 'circuit').reduce((n, r) => n + r.players, 0);
   const circuitPeople = rooms.filter((r) => r.kind === 'circuit').reduce((n, r) => n + r.players, 0);
-  $('mc-casino-sub').textContent = casinoPeople ? `지금 ${casinoPeople}명이 테이블에 · 17가지 게임` : '17가지 게임 · 친구와 같은 테이블에서';
+  $('mc-casino-sub').textContent = casinoPeople ? `지금 ${casinoPeople}명이 테이블에 · 18가지 게임` : '18가지 게임 · 친구와 같은 테이블에서';
   $('showroom').dataset.live = circuitPeople ? `🏁 지금 ${circuitPeople}명 주행 중` : '';
   $('play-sub').textContent = rooms.length ? `지금 ${rooms.length}개 방에서 ${people}명이 놀고 있어요. 바로 합류해요.` : '열린 방이 없으면 새 방을 만들어 바로 시작해요.';
   list.innerHTML = '';

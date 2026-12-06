@@ -1,5 +1,6 @@
 // 방 하나 = 카지노 하나. 만든 사람이 이름·인원(2~8명)·비밀번호를 정한다.
 
+import { Yut } from './games/yut.ts';
 import type { WebSocket } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DUEL_MIN, DUEL_TIMEOUT_MS, duelPot } from '../../shared/extras.ts';
@@ -86,6 +87,7 @@ export class Room implements GameHost {
       ['hilo', (h) => new Hilo(h)], ['blackjack', (h) => new Blackjack(h)], ['roulette', (h) => new Roulette(h)], ['baccarat', (h) => new Baccarat(h)],
       ['craps', (h) => new Craps(h)], ['crash', (h) => new Crash(h)], ['horse', (h) => new HorseRace(h)], ['holdem', (h) => new Holdem(h)],
       ['wheel', (h) => new MoneyWheel(h)], ['dragon', (h) => new DragonTiger(h)], ['vpoker', (h) => new VideoPoker(h)], ['tower', (h) => new Tower(h)],
+      ['yut', (h) => new Yut(h)],
     ];
     for (const [id, f] of make) {
       const g = f(this.hostFor(id));
