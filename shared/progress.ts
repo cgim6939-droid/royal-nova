@@ -2,6 +2,7 @@
 // 서버가 계산하고, 클라이언트는 받은 ProgressInfo를 그대로 보여 준다.
 
 import type { GameId } from './world.ts';
+import { GAME_UNLOCK } from './limits.ts';
 
 // ───────── 레벨 ─────────
 
@@ -26,7 +27,7 @@ export const xpForWin = (amount: number) => Math.floor(Math.sqrt(amount) / 4);
 export const HOLDEM_SIT_XP = 8;
 
 /** 레벨에 도달했을 때 받는 칩 (5레벨마다 큰 보너스) */
-export const levelReward = (level: number) => 50 * level + (level % 5 === 0 ? 250 * level : 0);
+export const levelReward = (level: number) => 30 * level + (level % 5 === 0 ? 150 * level : 0);
 
 export const TITLES: { level: number; name: string; color: string }[] = [
   { level: 1, name: '새내기', color: '#b9b2a6' },
@@ -53,7 +54,7 @@ export function nextTitle(level: number) {
 
 // ───────── 출석 ─────────
 
-export const DAILY_BASE = [300, 450, 650, 900, 1200, 1600, 3200];
+export const DAILY_BASE = [150, 200, 300, 400, 500, 700, 1500];
 const round10 = (n: number) => Math.round(n / 10) * 10;
 /** 레벨이 높을수록 출석 보상도 커진다 */
 export const dailyRewards = (level: number) => DAILY_BASE.map((b) => round10(b * (1 + (level - 1) * 0.04)));
@@ -122,16 +123,18 @@ export function rollMissions(level: number, rnd = Math.random): Mission[] {
   };
   const xp = 40 + 6 * level;
   const make: Record<MissionKind, () => Mission> = {
-    wager: () => ({ k: 'wager', target: nice(6000 * s), prog: 0, reward: nice(450 * s), xp, claimed: false }),
+    wager: () => ({ k: 'wager', target: nice(6000 * s), prog: 0, reward: nice(250 * s), xp, claimed: false }),
     play: () => {
-      const g = PLAYABLE[Math.floor(rnd() * PLAYABLE.length)];
+      // 아직 안 열린 게임은 미션으로 내지 않는다
+      const open = PLAYABLE.filter((x) => GAME_UNLOCK[x] <= level);
+      const g = open[Math.floor(rnd() * open.length)];
       const target = g === 'holdem' ? 2 : FAST.includes(g) ? 15 : 5;
-      return { k: 'play', g, target, prog: 0, reward: nice(350 * s), xp, claimed: false };
+      return { k: 'play', g, target, prog: 0, reward: nice(200 * s), xp, claimed: false };
     },
-    win: () => ({ k: 'win', target: nice(5000 * s), prog: 0, reward: nice(450 * s), xp, claimed: false }),
-    variety: () => ({ k: 'variety', target: rnd() < 0.5 ? 4 : 5, prog: 0, reward: nice(350 * s), xp, claimed: false }),
-    bigwin: () => ({ k: 'bigwin', target: nice(1500 * s), prog: 0, reward: nice(600 * s), xp: xp + 15, claimed: false }),
-    biz: () => ({ k: 'biz', target: 2, prog: 0, reward: nice(350 * s), xp, claimed: false }),
+    win: () => ({ k: 'win', target: nice(5000 * s), prog: 0, reward: nice(250 * s), xp, claimed: false }),
+    variety: () => ({ k: 'variety', target: Math.min(PLAYABLE.filter((x) => GAME_UNLOCK[x] <= level).length, rnd() < 0.5 ? 4 : 5), prog: 0, reward: nice(200 * s), xp, claimed: false }),
+    bigwin: () => ({ k: 'bigwin', target: nice(1500 * s), prog: 0, reward: nice(350 * s), xp: xp + 15, claimed: false }),
+    biz: () => ({ k: 'biz', target: 2, prog: 0, reward: nice(200 * s), xp, claimed: false }),
   };
   const kinds = Object.keys(make) as MissionKind[];
   const out: Mission[] = [];
@@ -142,7 +145,7 @@ export function rollMissions(level: number, rnd = Math.random): Mission[] {
   return out;
 }
 
-export const allClearBonus = (level: number) => ({ reward: round10(1000 * (1 + (level - 1) * 0.1)), xp: 100 + 10 * level });
+export const allClearBonus = (level: number) => ({ reward: round10(500 * (1 + (level - 1) * 0.1)), xp: 100 + 10 * level });
 
 // ───────── 클라이언트에 보내는 요약 ─────────
 

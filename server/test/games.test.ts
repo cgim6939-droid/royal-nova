@@ -49,7 +49,7 @@ test('규칙 계산', () => {
   assert.equal(crapsSettle('dontpass', 10, null, 12), 10);
   assert.equal(crapsSettle('field', 10, null, 12), 30);
   assert.equal(crashPoint(0), 1);
-  assert.equal(crashPoint(0.5), 1.98);
+  assert.equal(crashPoint(0.5), 1.88);
   assert.deepEqual(slotWins([[5, 5, 5], [5, 5, 5], [5, 5, 5]]).length, 5);
   for (const k of Object.keys(PLINKO_PAY)) assert.equal(PLINKO_PAY[k as 'low'].length, 13);
   assert.equal(Object.keys(KENO_PAY).length, 10);
@@ -75,6 +75,7 @@ function fakeHost(players: string[], start = 100_000) {
       chips.set(p, c - a);
       return true;
     },
+    betCap: () => 1e12,
     refund: (p, a) => host.credit(p, a),
     credit: (p, a) => {
       assert.ok(Number.isInteger(a) && a >= 0, `credit 정수 아님: ${a}`);
@@ -313,7 +314,7 @@ test('비디오 포커: 족보 판정과 정산', () => {
 
 test('타워: 배수, 함정, 캐시아웃', () => {
   assert.equal(towerMultiplier('mid', 0), 1);
-  assert.equal(towerMultiplier('mid', 1), 1.45);
+  assert.equal(towerMultiplier('mid', 1), 1.41);
   assert.ok(towerMultiplier('hard', 9) > 10_000);
   for (const lv of ['easy', 'mid', 'hard'] as const) for (let f = 1; f <= TOWER_FLOORS; f++) assert.ok(towerMultiplier(lv, f) > towerMultiplier(lv, f - 1));
 

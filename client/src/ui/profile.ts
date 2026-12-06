@@ -2,6 +2,7 @@
 
 import type { AccountInfo, ServerMsg } from '../../../shared/protocol.ts';
 import type { ProgressEvent, ProgressInfo } from '../../../shared/progress.ts';
+import type { Listing } from '../../../shared/boxes.ts';
 
 type Listener = (a: AccountInfo) => void;
 
@@ -13,6 +14,16 @@ class ProfileStore {
   private incomeListeners = new Set<(amount: number, offline: boolean) => void>();
   private errorListeners = new Set<(msg: string) => void>();
   private progressListeners = new Set<(p: ProgressInfo, events: ProgressEvent[]) => void>();
+  /** 온라인 장터 목록 (장터 앱을 열면 받아 온다) */
+  listings: Listing[] = [];
+  private boxListeners = new Set<(goods: string[]) => void>();
+  private marketListeners = new Set<(notice?: string) => void>();
+  onBox(fn: (goods: string[]) => void) {
+    this.boxListeners.add(fn);
+  }
+  onMarket(fn: (notice?: string) => void) {
+    this.marketListeners.add(fn);
+  }
 
   set(a: AccountInfo) {
     this.account = a;
@@ -78,6 +89,13 @@ class ProfileStore {
         return true;
       case 'chips':
         return false;
+      case 'box:result':
+        for (const fn of this.boxListeners) fn(msg.goods);
+        return true;
+      case 'market':
+        this.listings = msg.listings;
+        for (const fn of this.marketListeners) fn(msg.notice);
+        return true;
     }
     return false;
   }

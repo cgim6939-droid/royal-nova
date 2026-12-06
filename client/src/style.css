@@ -421,6 +421,8 @@ input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212, 175, 55
 .sign small { display: block; font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: .05em; }
 .sign.open { border-color: var(--gold); box-shadow: 0 0 24px rgba(212, 175, 55, .45); color: var(--gold-hi); }
 .sign.open small { color: var(--accent); }
+.sign.open.locked { border-color: rgba(255,255,255,.18); box-shadow: none; color: var(--muted); }
+.sign.open.locked small { color: #e0a060; }
 
 /* ───────── 게임 패널 (식보) ───────── */
 .panel { position: fixed; right: 12px; top: 12px; bottom: 12px; width: min(390px, 40vw); z-index: 20; padding: 16px; overflow-y: auto;
@@ -614,9 +616,10 @@ button.danger { background: rgba(255, 90, 106, .16); border-color: rgba(255, 90,
 .sym.hit { animation: pulse .6s ease 3; background: rgba(255, 211, 107, .35); }
 @keyframes pulse { 50% { transform: scale(1.18); } }
 .slot-lines { position: absolute; inset: 0; pointer-events: none; }
-.ln { position: absolute; left: 0; right: 0; height: 3px; background: #ff3b6b; box-shadow: 0 0 12px #ff3b6b; border-radius: 3px; }
-.ln0 { top: 50%; } .ln1 { top: 16%; } .ln2 { top: 84%; }
-.ln3 { top: 50%; transform: rotate(31deg); } .ln4 { top: 50%; transform: rotate(-31deg); }
+.slot-lines svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.slot-lines polyline { fill: none; stroke: #ff3b6b; stroke-width: 4px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px #ff3b6b); }
+.sym.half { background: rgba(255, 120, 140, .18); }
+.slot-machine .loss, .info .loss { color: #ff8a8a; font-weight: 700; }
 
 /* 플링코 */
 .plinko-canvas, .crash-canvas { width: 100%; border-radius: 14px; background: radial-gradient(ellipse at top, #24123c, #0b0614); border: 1px solid var(--line); }
@@ -1010,3 +1013,72 @@ button.danger { background: rgba(255, 90, 106, .16); border-color: rgba(255, 90,
 .tw-cell.boom { background: linear-gradient(180deg, #7a1f26, #3a0c10); border-color: #e0525c; }
 .tw-cell.gem-dim, .tw-cell.bomb-dim { opacity: .55; }
 .tw-cell:disabled { cursor: default; }
+
+/* 레벨 한도를 넘는 칩 */
+.amounts button.over { opacity: .32; filter: grayscale(.8); }
+
+/* ───── 랜덤 박스 ───── */
+.box-promo { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 14px; text-align: left; flex: none;
+  background: linear-gradient(135deg, rgba(192, 132, 252, .18), rgba(109, 40, 217, .12)); border: 1px solid rgba(192, 132, 252, .35); }
+.box-promo > span { font-size: 26px; }
+.box-promo div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.box-promo small { color: var(--muted); font-size: 11px; font-weight: 600; }
+.box-promo i { font-style: normal; font-size: 20px; color: var(--muted); }
+.box-stage { min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; padding: 8px 0; }
+.giftbox { position: relative; width: 110px; height: 110px; margin-top: 18px; }
+.giftbox .body { position: absolute; left: 8px; right: 8px; bottom: 0; height: 74px; border-radius: 10px; background: linear-gradient(160deg, #8b5cf6, #4c1d95); box-shadow: inset 0 -10px 18px rgba(0, 0, 0, .35), 0 12px 28px rgba(76, 29, 149, .45); }
+.giftbox .lid { position: absolute; left: 0; right: 0; top: 18px; height: 26px; border-radius: 9px; background: linear-gradient(160deg, #a78bfa, #6d28d9); z-index: 2; box-shadow: 0 4px 10px rgba(0, 0, 0, .35); }
+.giftbox .ribbon { position: absolute; left: 50%; top: 18px; bottom: 0; width: 16px; transform: translateX(-50%); background: linear-gradient(90deg, #d4af37, #f6e27a, #d4af37); z-index: 3; border-radius: 3px; }
+.giftbox .ribbon::before, .giftbox .ribbon::after { content: ''; position: absolute; top: -16px; width: 26px; height: 18px; border: 5px solid #e9c95a; border-radius: 50% 50% 0 50%; }
+.giftbox .ribbon::before { right: 8px; transform: rotate(-20deg); }
+.giftbox .ribbon::after { left: 8px; transform: scaleX(-1) rotate(-20deg); }
+.giftbox.shake { animation: boxshake .16s ease-in-out infinite; }
+.giftbox.shake .lid { animation: lidpop .65s ease-in forwards; }
+@keyframes boxshake { 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+@keyframes lidpop { 80% { transform: translateY(-6px) rotate(-4deg); } 100% { transform: translateY(-40px) rotate(-18deg); opacity: 0; } }
+.reveal { display: flex; justify-content: center; }
+.reveal.many { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
+.rv { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 18px; border-radius: 16px; background: rgba(255, 255, 255, .05);
+  border: 1px solid color-mix(in srgb, var(--gc) 55%, transparent); animation: rvin .45s cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: var(--d); }
+.reveal.many .rv { padding: 8px 2px; border-radius: 11px; }
+.rv span { font-size: 44px; line-height: 1.1; }
+.reveal.many .rv span { font-size: 24px; }
+.rv b { font-size: 13px; color: var(--gc); }
+.reveal.many .rv b { font-size: 9.5px; white-space: nowrap; }
+.rv small { font-size: 11px; color: var(--muted); }
+.reveal.many .rv small { font-size: 9px; }
+.rv.rare { box-shadow: 0 0 22px color-mix(in srgb, var(--gc) 45%, transparent); }
+.rv.legend { background: radial-gradient(circle, color-mix(in srgb, var(--gc) 30%, transparent), rgba(255, 255, 255, .04)); box-shadow: 0 0 34px var(--gc); }
+@keyframes rvin { from { transform: scale(.3) translateY(20px); opacity: 0; } }
+.rv-sum { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.box-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
+.box-actions .hint { grid-column: 1 / -1; text-align: center; }
+.box-actions button { padding: 12px 6px; border-radius: 14px; font-weight: 800; font-size: 13px; }
+.odds { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.odd { display: grid; grid-template-columns: 1fr auto 64px; gap: 8px; align-items: center; padding: 7px 11px; border-radius: 10px; font-size: 12.5px;
+  background: rgba(255, 255, 255, .04); border-left: 3px solid var(--gc); }
+.odd b { color: var(--gc); }
+.odd em { font-style: normal; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+button.wide { width: 100%; padding: 11px; border-radius: 14px; flex: none; }
+
+/* ───── 온라인 장터 ───── */
+.mk-list { display: flex; flex-direction: column; gap: 6px; }
+.mk { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 13px; background: rgba(255, 255, 255, .045); border-left: 3px solid var(--gc); }
+.mk > div:not(.mk-btns) { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mk b { font-size: 13px; }
+.mk small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk button { padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 800; flex: none; }
+.mk-btns { display: flex; gap: 5px; }
+.g-emoji { font-size: 26px; width: 34px; text-align: center; flex: none; }
+.mk-sum { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 2px 2px 4px; }
+.mk-sum b { color: var(--gold-hi); }
+.mk-sum button { padding: 6px 11px; border-radius: 10px; font-size: 12px; }
+.book-head { text-align: center; font-weight: 800; font-size: 14px; padding: 6px 0; }
+.book { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.good { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px 8px; border-radius: 13px;
+  background: rgba(255, 255, 255, .045); border: 1px solid color-mix(in srgb, var(--gc) 40%, transparent); }
+.good .g-emoji { font-size: 26px; width: auto; }
+.good .g-name { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.good .g-val { font-size: 10px; color: var(--muted); }
+.good .g-lock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 13px; font-style: normal;
+  font-size: 26px; font-weight: 900; color: rgba(255, 255, 255, .4); background: #15111c; z-index: 1; }

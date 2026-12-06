@@ -1,6 +1,7 @@
 // 카지노 밖: 밤의 광장, 네온 간판이 달린 건물 정면, 전구 차양, 레드카펫, 야자수, 분수, 지나가는 차, 도시 야경.
 
 import * as THREE from 'three';
+import { softBox } from './soft.ts';
 import { ENTRANCE, FACADE_DEPTH, FOUNTAINS, HALL, LAMPS, PALMS, ROPE, WORLD } from '../../../shared/world.ts';
 import { asphaltTexture, glowTexture, marbleTexture, neonText, pavingTexture, windowsTexture } from './textures.ts';
 import { glow, gold } from './interior.ts';
@@ -42,14 +43,14 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   // 차선
   for (let x = -120; x < 120; x += 6) add(root, flat(2.6, 0.18, glow('#f2d16b', 0.8)), x, 0.004, 43);
   // 연석과 철제 펜스
-  add(root, new THREE.Mesh(new THREE.BoxGeometry(240, 0.18, 0.4), new THREE.MeshStandardMaterial({ color: '#3a3a42', roughness: 0.8 })), 0, 0.09, WORLD.maxZ + 1.4);
+  add(root, new THREE.Mesh(softBox(240, 0.18, 0.4), new THREE.MeshStandardMaterial({ color: '#3a3a42', roughness: 0.8 })), 0, 0.09, WORLD.maxZ + 1.4);
   for (let x = WORLD.minX; x <= WORLD.maxX; x += 2) {
     add(root, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 8), blackMetal), x, 0.5, WORLD.maxZ + 0.6);
   }
-  add(root, new THREE.Mesh(new THREE.BoxGeometry(WORLD.maxX - WORLD.minX, 0.06, 0.06), gold), 0, 1, WORLD.maxZ + 0.6);
+  add(root, new THREE.Mesh(softBox(WORLD.maxX - WORLD.minX, 0.06, 0.06), gold), 0, 1, WORLD.maxZ + 0.6);
   // 광장 양옆 화단 벽
   for (const s of [-1, 1]) {
-    const hedge = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, WORLD.maxZ - front + 1), new THREE.MeshStandardMaterial({ color: '#17361f', roughness: 0.9 }));
+    const hedge = new THREE.Mesh(softBox(1.2, 1.2, WORLD.maxZ - front + 1), new THREE.MeshStandardMaterial({ color: '#17361f', roughness: 0.9 }));
     add(root, hedge, s * (WORLD.maxX + 0.6), 0.6, (front + WORLD.maxZ) / 2);
   }
 
@@ -85,15 +86,15 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   // 세로 금색 핀 + 유리 커튼월 느낌의 빛 띠
   for (let x = bx0 + 2; x < bx1 - 1; x += 3.2) {
     if (Math.abs(x) < 6) continue;
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.18, FACADE_H - 1, 0.25), gold), x, FACADE_H / 2 + 0.5, front + 0.12);
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.04, FACADE_H - 2, 0.04), glow('#ffcf6e', 1.5)), x + 0.13, FACADE_H / 2 + 0.5, front + 0.2);
+    add(root, new THREE.Mesh(softBox(0.18, FACADE_H - 1, 0.25), gold), x, FACADE_H / 2 + 0.5, front + 0.12);
+    add(root, new THREE.Mesh(softBox(0.04, FACADE_H - 2, 0.04), glow('#ffcf6e', 1.5)), x + 0.13, FACADE_H / 2 + 0.5, front + 0.2);
   }
   // 위아래 띠
-  add(root, new THREE.Mesh(new THREE.BoxGeometry(bx1 - bx0 + 0.6, 0.5, 0.6), gold), 0, FACADE_H - 0.25, front + 0.2);
-  add(root, new THREE.Mesh(new THREE.BoxGeometry(bx1 - bx0, 0.08, 0.08), glow('#d9a441', 1.4)), 0, FACADE_H - 0.6, front + 0.3);
+  add(root, new THREE.Mesh(softBox(bx1 - bx0 + 0.6, 0.5, 0.6), gold), 0, FACADE_H - 0.25, front + 0.2);
+  add(root, new THREE.Mesh(softBox(bx1 - bx0, 0.08, 0.08), glow('#d9a441', 1.4)), 0, FACADE_H - 0.6, front + 0.3);
   // 아래 띠는 정문을 비켜서 양쪽으로
   for (const [a, b] of [[bx0, dl - 0.3], [dr + 0.3, bx1]]) {
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.08, 0.08), glow('#e8c27a', 1.1)), (a + b) / 2, 0.3, front + 0.08);
+    add(root, new THREE.Mesh(softBox(b - a, 0.08, 0.08), glow('#e8c27a', 1.1)), (a + b) / 2, 0.3, front + 0.08);
   }
 
   // ── 큰 네온 간판 ──
@@ -133,9 +134,9 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   canopy.position.set(ENTRANCE.x, 4.3, front);
   root.add(canopy);
   const cw = 9, cd = 6;
-  add(canopy, new THREE.Mesh(new THREE.BoxGeometry(cw, 0.5, cd), new THREE.MeshPhysicalMaterial({ color: '#0d0b10', roughness: 0.3, metalness: 0.6, clearcoat: 1 })), 0, 0, cd / 2);
-  add(canopy, new THREE.Mesh(new THREE.BoxGeometry(cw + 0.1, 0.12, cd + 0.1), gold), 0, 0.3, cd / 2);
-  add(canopy, new THREE.Mesh(new THREE.BoxGeometry(cw + 0.1, 0.12, cd + 0.1), gold), 0, -0.3, cd / 2);
+  add(canopy, new THREE.Mesh(softBox(cw, 0.5, cd), new THREE.MeshPhysicalMaterial({ color: '#0d0b10', roughness: 0.3, metalness: 0.6, clearcoat: 1 })), 0, 0, cd / 2);
+  add(canopy, new THREE.Mesh(softBox(cw + 0.1, 0.12, cd + 0.1), gold), 0, 0.3, cd / 2);
+  add(canopy, new THREE.Mesh(softBox(cw + 0.1, 0.12, cd + 0.1), gold), 0, -0.3, cd / 2);
   const under = new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.4, cd - 0.4), glow('#ffe2b0', 0.85));
   under.rotation.x = Math.PI / 2;
   add(canopy, under, 0, -0.26, cd / 2);
@@ -164,16 +165,16 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   doorFrame.position.set(ENTRANCE.x, 0, front - FACADE_DEPTH / 2);
   root.add(doorFrame);
   const fw = ENTRANCE.width, fh = ENTRANCE.height;
-  add(doorFrame, new THREE.Mesh(new THREE.BoxGeometry(fw + 0.3, 0.2, FACADE_DEPTH + 0.1), gold), 0, fh + 0.1, 0);
-  for (const s of [-1, 1]) add(doorFrame, new THREE.Mesh(new THREE.BoxGeometry(0.15, fh, FACADE_DEPTH + 0.1), gold), s * (fw / 2 + 0.07), fh / 2, 0);
+  add(doorFrame, new THREE.Mesh(softBox(fw + 0.3, 0.2, FACADE_DEPTH + 0.1), gold), 0, fh + 0.1, 0);
+  for (const s of [-1, 1]) add(doorFrame, new THREE.Mesh(softBox(0.15, fh, FACADE_DEPTH + 0.1), gold), s * (fw / 2 + 0.07), fh / 2, 0);
   const glassMat = new THREE.MeshPhysicalMaterial({ color: '#c9d8ff', roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false });
   const doors: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     const door = new THREE.Group();
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(fw / 2 - 0.04, fh - 0.06, 0.04), glassMat);
+    const pane = new THREE.Mesh(softBox(fw / 2 - 0.04, fh - 0.06, 0.04), glassMat);
     pane.userData.noShadow = true;
     door.add(pane);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.04, fh - 0.06, 0.06), gold);
+    const edge = new THREE.Mesh(softBox(0.04, fh - 0.06, 0.06), gold);
     edge.position.x = -s * (fw / 4 - 0.04);
     door.add(edge);
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 8), gold);
@@ -238,7 +239,7 @@ export function buildExterior(scene: THREE.Scene): Exterior {
     const tex = windowsTexture(6, 16);
     tex.repeat.set(2, 2);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(16, 30, 30), new THREE.MeshStandardMaterial({ color: '#0b0b12', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.2, roughness: 0.6 }));
+    const b = new THREE.Mesh(softBox(16, 30, 30), new THREE.MeshStandardMaterial({ color: '#0b0b12', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.2, roughness: 0.6 }));
     b.userData.noShadow = true;
     add(root, b, s * (WORLD.maxX + 10), 15, 22);
   }
@@ -361,7 +362,7 @@ function skyline(root: THREE.Group) {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(Math.round(w / 8), Math.round(h / 20));
     tex.needsUpdate = true;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: '#07070c', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.4, roughness: 0.7 }));
+    const b = new THREE.Mesh(softBox(w, h, d), new THREE.MeshStandardMaterial({ color: '#07070c', emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 1.4, roughness: 0.7 }));
     b.userData.noShadow = true;
     // 길 건너편 (앞) 과 양옆 뒤쪽
     const ring = i < 30;
@@ -369,7 +370,7 @@ function skyline(root: THREE.Group) {
     const z = ring ? 62 + Math.random() * 50 : -40 + Math.random() * 80;
     add(root, b, x, h / 2, z);
     if (Math.random() < 0.4) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.3, d + 0.2), glow(neon[i % neon.length], 3));
+      const strip = new THREE.Mesh(softBox(w + 0.2, 0.3, d + 0.2), glow(neon[i % neon.length], 3));
       strip.userData.noShadow = true;
       add(root, strip, x, h + 0.15, z);
     }
@@ -460,13 +461,13 @@ function car(color: string): THREE.Group {
   const g = new THREE.Group();
   const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.2, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.05 });
   const glass = new THREE.MeshPhysicalMaterial({ color: '#0a0d14', roughness: 0.05, metalness: 0.5 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 4.4), paint);
+  const body = new THREE.Mesh(softBox(1.9, 0.55, 4.4), paint);
   body.position.y = 0.55;
   g.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 2.2), glass);
+  const cabin = new THREE.Mesh(softBox(1.7, 0.5, 2.2), glass);
   cabin.position.set(0, 1.05, 0.2);
   g.add(cabin);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 1.8), paint);
+  const roof = new THREE.Mesh(softBox(1.6, 0.06, 1.8), paint);
   roof.position.set(0, 1.32, 0.25);
   g.add(roof);
   const wheel = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
@@ -478,8 +479,8 @@ function car(color: string): THREE.Group {
   }
   // 앞이 -z
   for (const s of [-1, 1]) {
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.05), glow('#fff6e0', 4)), s * 0.65, 0.65, -2.21);
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.05), glow('#ff2030', 3)), s * 0.65, 0.68, 2.21);
+    add(g, new THREE.Mesh(softBox(0.4, 0.12, 0.05), glow('#fff6e0', 4)), s * 0.65, 0.65, -2.21);
+    add(g, new THREE.Mesh(softBox(0.45, 0.1, 0.05), glow('#ff2030', 3)), s * 0.65, 0.68, 2.21);
   }
   const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 8, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#fff0c8', transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false }));
   beam.rotation.x = Math.PI / 2;

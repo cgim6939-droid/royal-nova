@@ -7,6 +7,8 @@ import { TABLE_TOP_Y } from '../../../shared/dice.ts';
 import type { Net } from '../net.ts';
 import { sfx } from '../ui/sound.ts';
 import { RULES } from './rules.ts';
+import { maxBet } from '../../../shared/limits.ts';
+import { profile } from '../ui/profile.ts';
 
 export interface GameCtx {
   net: Net;
@@ -109,11 +111,18 @@ export const fmt = (n: number) => Math.floor(n).toLocaleString();
 export const short = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${+(n / 1000).toFixed(1)}K` : String(n));
 
 /** 금액 버튼 줄 + ½ / ×2. 값은 게임마다 따로 기억한다 */
+/** 지금 레벨에서 한 번에 걸 수 있는 최대 칩 */
+export const myBetCap = () => maxBet(profile.account?.progress.level ?? 1);
+
 export class AmountPicker {
-  value: number;
+  private raw: number;
+  /** 레벨 한도를 넘지 않는 값 */
+  get value() {
+    return Math.max(this.step, Math.min(this.raw, Math.floor(myBetCap() / this.step) * this.step));
+  }
   readonly el = document.createElement('div');
   constructor(private key: string, private onChange: () => void = () => {}, def = 50, private step = 1) {
-    this.value = Number(localStorage.getItem(`amt-${key}`)) || def;
+    this.raw = Number(localStorage.getItem(`amt-${key}`)) || def;
     this.el.className = 'amounts';
     for (const a of PRESETS) {
       const b = document.createElement('button');
@@ -129,13 +138,17 @@ export class AmountPicker {
     const dbl = document.createElement('button');
     dbl.textContent = '×2';
     dbl.className = 'mini';
-    dbl.onclick = () => this.set(Math.min(1_000_000, this.value * 2));
+    dbl.onclick = () => this.set(Math.min(myBetCap(), this.value * 2));
     this.el.append(half, dbl);
     this.paint();
   }
   set(v: number) {
     v = Math.max(this.step, Math.round(v / this.step) * this.step);
-    this.value = v;
+    if (v > myBetCap()) {
+      v = Math.floor(myBetCap() / this.step) * this.step;
+      document.dispatchEvent(new CustomEvent('casino:toast', { detail: `지금 레벨에서는 한 번에 ${myBetCap().toLocaleString()}칩까지예요` }));
+    }
+    this.raw = v;
     localStorage.setItem(`amt-${this.key}`, String(v));
     this.paint();
     sfx.tick();
@@ -144,7 +157,10 @@ export class AmountPicker {
   private paint() {
     for (const b of this.el.children) {
       const el = b as HTMLElement;
-      if (el.dataset.amount) el.classList.toggle('on', Number(el.dataset.amount) === this.value);
+      if (el.dataset.amount) {
+        el.classList.toggle('on', Number(el.dataset.amount) === this.value);
+        el.classList.toggle('over', Number(el.dataset.amount) > myBetCap());
+      }
     }
     this.el.dataset.value = short(this.value);
   }

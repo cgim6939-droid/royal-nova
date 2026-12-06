@@ -5,6 +5,7 @@ import type { ProgressEvent, ProgressInfo } from './progress.ts';
 import type { SicBoBet } from './sicbo';
 import type { Appearance, Look, Slot } from './look';
 import type { GameId } from './world';
+import type { Listing } from './boxes.ts';
 
 export const MAX_PLAYERS = 8;
 export const START_CHIPS = 1000;
@@ -39,6 +40,10 @@ export interface AccountInfo {
   nextIncomeIn: number;
   /** 레벨·출석·미션 */
   progress: ProgressInfo;
+  /** 랜덤 박스 수집품 id → 개수 */
+  goods: Record<string, number>;
+  /** 도감 완성 여부 */
+  collected: boolean;
 }
 
 /** 랭킹 한 줄 */
@@ -121,6 +126,13 @@ export type ClientMsg =
   | { t: 'shop:buy'; item: string }
   | { t: 'inv:equip'; slot: Slot; item: string | null }
   | { t: 'biz:buy'; id: string }
+  | { t: 'box:open'; n: number }
+  | { t: 'goods:sell'; good: string; qty: number }
+  | { t: 'market:fetch' }
+  | { t: 'market:list'; good: string; price: number }
+  | { t: 'market:cancel'; id: number }
+  | { t: 'market:buy'; id: number }
+  | { t: 'collection:claim' }
   | { t: 'phone'; open: boolean }
   // 방 안
   | { t: 'room:leave' }
@@ -144,6 +156,8 @@ export type ServerMsg =
   | { t: 'lobby:error'; message: string; needPassword?: boolean }
   | { t: 'profile'; account: AccountInfo }
   | { t: 'profile:error'; message: string }
+  | { t: 'box:result'; goods: string[] }
+  | { t: 'market'; listings: Listing[]; notice?: string }
   | { t: 'income'; amount: number; chips: number; nextIncomeIn: number; offline?: boolean }
   | { t: 'look'; id: string; look: Look }
   | { t: 'phone'; id: string; open: boolean }

@@ -24,6 +24,7 @@ import { RULES } from './games/rules.ts';
 import type { Phone } from './ui/phone.ts';
 import { profile } from './ui/profile.ts';
 import { sfx } from './ui/sound.ts';
+import { GAME_UNLOCK } from '../../shared/limits.ts';
 
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.6;
@@ -132,8 +133,35 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       : me.avatar.root.position.clone().setY(0.02);
     winFx.burst(at, tier);
   });
+  const myLevel = () => profile.account?.progress.level ?? 1;
+  // 테이블 이름표에 자물쇠: 레벨이 오르면 바로 풀린다
+  let signKey = '';
+  const paintLocks = () => {
+    const lv = myLevel();
+    const signs = document.querySelectorAll<HTMLElement>('.sign[data-game]');
+    // 이름표는 첫 렌더 때 DOM 에 붙는다: 레벨이나 이름표 수가 바뀌면 다시 칠한다
+    const key = `${lv}|${signs.length}`;
+    if (key === signKey) return;
+    signKey = key;
+    for (const el of signs) {
+      const need = GAME_UNLOCK[el.dataset.game as GameId];
+      const small = el.querySelector('small');
+      const locked = lv < need;
+      el.classList.toggle('locked', locked);
+      if (small && el.classList.contains('open')) small.textContent = locked ? `🔒 Lv.${need}` : 'E · 플레이';
+    }
+  };
+  profile.on(paintLocks);
+  profile.onProgress(paintLocks);
+  document.addEventListener('casino:toast', (e) => hud.toast(String((e as CustomEvent).detail), 'bad'));
+  setTimeout(paintLocks, 0);
   const enterTable = (spot: TableSpot) => {
     if (!spot.open || atTable) return;
+    if (myLevel() < GAME_UNLOCK[spot.game]) {
+      hud.toast(`🔒 ${spot.name}은(는) Lv.${GAME_UNLOCK[spot.game]}부터 할 수 있어요`, 'bad');
+      sfx.lose();
+      return;
+    }
     atTable = spot;
     input.enabled = false;
     input.releaseAll();
@@ -432,9 +460,11 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         if (d < best) { best = d; nearest = t; }
       }
       if (nearest) {
+        const need = GAME_UNLOCK[nearest.game];
+        const locked = myLevel() < need;
         hud.setPrompt(
-          nearest.open ? `${isMobile ? '탭해서' : 'E ·'} ${nearest.name} 하기` : `${nearest.name} · 곧 오픈`,
-          !nearest.open,
+          locked ? `🔒 ${nearest.name} · Lv.${need}부터` : nearest.open ? `${isMobile ? '탭해서' : 'E ·'} ${nearest.name} 하기` : `${nearest.name} · 곧 오픈`,
+          !nearest.open || locked,
         );
       } else hud.setPrompt(null);
     }
@@ -442,8 +472,11 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     rig.update(dt, me.avatar.root.position);
     world.update(dt, [...players.values()].map((p) => p.avatar.root.position));
     me.avatar.setOpacity(rig.avatarOpacity);
-    sicbo.update(dt);
-    for (const g of games.values()) g.update(dt);
+    sicbo.update(Math.min(Math.max(rawDt, 0), 1));
+    // 게임 연출(룰렛·주사위·경마)은 실제 시간으로 흘러가야 서버 결과와 박자가 맞는다.
+    // 프레임이 떨어진 폰에서 dt 를 0.1초로 자르면 7초짜리 회전이 1분 넘게 걸려 '안 돈다'처럼 보였다.
+    const gameDt = Math.min(Math.max(rawDt, 0), 1);
+    for (const g of games.values()) g.update(gameDt);
     winFx.update(dt);
 
     // 먼 테이블 간판은 흐리게, 살롱 칸막이 너머 간판은 숨긴다 (아치 근처에서는 보이게)
@@ -460,6 +493,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
     world.render(rig.camera);
     labels.render(world.scene, rig.camera);
+    paintLocks();
   });
 }
 

@@ -41,6 +41,9 @@ export class SicBoTable {
     if (clean.value === undefined || clean.value === null) delete clean.value;
     if (!isValidBet(clean)) return '잘못된 베팅이에요';
     if (this.bets.filter((b) => b.playerId === playerId).length >= MAX_BETS_PER_PLAYER) return '베팅이 너무 많아요';
+    const mine = this.bets.reduce((t, b) => t + (b.playerId === playerId ? b.bet.amount : 0), 0);
+    const cap = this.host.betCap(playerId);
+    if (mine + clean.amount > cap) return `지금 레벨에서는 한 판에 ${cap.toLocaleString()}칩까지 걸 수 있어요`;
     if (!this.host.spend(playerId, clean.amount)) return '칩이 부족해요';
 
     // 같은 칸에 또 걸면 합친다

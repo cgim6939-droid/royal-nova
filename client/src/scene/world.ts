@@ -2,6 +2,7 @@
 // public/models/manifest.json에 등록된 GLB(Blender로 만든 모델)가 있으면 그걸 쓰고, 없으면 코드로 만든 모델을 쓴다.
 
 import * as THREE from 'three';
+import { softBox } from './soft.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
@@ -15,7 +16,7 @@ import { buildExterior } from './exterior.ts';
 import { bakeStatic } from './bake.ts';
 import { settingsFor, type QualityLevel } from './quality.ts';
 import { TRAY, TABLE_TOP_Y } from '../../../shared/dice.ts';
-import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, TOWER_FLOORS, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS } from '../../../shared/games.ts';
+import { PLINKO_3D, PLINKO_PAY, PLINKO_ROWS, REDS, TOWER_FLOORS, WHEEL_ORDER, WHEEL_KIND_BY_ID, WHEEL_N, WHEEL_SEGMENTS } from '../../../shared/games.ts';
 
 export const isMobile = matchMedia('(pointer: coarse)').matches;
 
@@ -106,6 +107,7 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
     const custom = models.get(spot.game);
     g.add(custom ? custom.clone() : buildTable(spot));
     if (spot.game === 'sicbo' || spot.game === 'craps') g.add(sicboTray());
+    if (spot.game === 'roulette') fixRouletteWheel(g, !!custom);
     addSign(g, spot);
     scene.add(g);
     tables.set(spot.game, g);
@@ -196,6 +198,7 @@ async function loadModels(): Promise<Map<string, THREE.Group>> {
 function addSign(g: THREE.Group, spot: TableSpot) {
   const el = document.createElement('div');
   el.className = 'sign' + (spot.open ? ' open' : '');
+  el.dataset.game = spot.game;
   el.innerHTML = `${spot.name}<small>${spot.open ? 'E · 플레이' : '곧 오픈'}</small>`;
   const label = new CSS2DObject(el);
   label.position.set(0, spot.game === 'horse' || spot.game === 'crash' || spot.game === 'wheel' || spot.game === 'tower' ? 3.5 : spot.game === 'vpoker' ? 2.9 : 2.5, 0);
@@ -259,7 +262,7 @@ function buildTable(spot: TableSpot): THREE.Object3D {
         const body = roundedSlab(0.8, 0.7, 1.6, 0.1, mat.base);
         const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshStandardMaterial({ color: '#111', emissive: '#334', roughness: 0.2 }));
         screen.position.set(0, 1.25, 0.37);
-        const topLight = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.6), new THREE.MeshStandardMaterial({ color: '#e8b84c', emissive: '#e8b84c', emissiveIntensity: 0.6 }));
+        const topLight = new THREE.Mesh(softBox(0.7, 0.12, 0.6), new THREE.MeshStandardMaterial({ color: '#e8b84c', emissive: '#e8b84c', emissiveIntensity: 0.6 }));
         topLight.position.y = 1.7;
         const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45), mat.gold);
         lever.position.set(0.45, 1.1, 0);
@@ -273,11 +276,11 @@ function buildTable(spot: TableSpot): THREE.Object3D {
     }
     case 'crash': {
       const g = new THREE.Group();
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(spot.w, 1.0, spot.d), mat.base);
+      const stand = new THREE.Mesh(softBox(spot.w, 1.0, spot.d), mat.base);
       stand.position.y = 0.5;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(spot.w - 0.1, 2.3, 0.12), mat.gold);
+      const frame = new THREE.Mesh(softBox(spot.w - 0.1, 2.3, 0.12), mat.gold);
       frame.position.set(0, 2.2, -0.32);
-      const screen = new THREE.Mesh(new THREE.BoxGeometry(spot.w - 0.2, 2.2, 0.1), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.15 }));
+      const screen = new THREE.Mesh(softBox(spot.w - 0.2, 2.2, 0.1), new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.15 }));
       screen.position.set(0, 2.2, -0.3);
       // 크래시 그래프가 그려지는 화면 (games/rounds.ts 가 캔버스 텍스처를 씌운다)
       const display = new THREE.Mesh(new THREE.PlaneGeometry(spot.w - 0.3, (spot.w - 0.3) * 0.45), new THREE.MeshBasicMaterial({ color: '#0d0820' }));
@@ -298,7 +301,7 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       return towerModel(spot);
     case 'plinko': {
       const g = new THREE.Group();
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), mat.base);
+      const board = new THREE.Mesh(softBox(1.6, 2.2, 0.12), mat.base);
       board.position.set(0, 1.3, 0);
       g.add(board);
       const back = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.1), new THREE.MeshStandardMaterial({ color: '#160c26', roughness: 0.4, emissive: '#2a0f40', emissiveIntensity: 0.4 }));
@@ -318,21 +321,21 @@ function buildTable(spot: TableSpot): THREE.Object3D {
       PLINKO_PAY.mid.forEach((m, k) => {
         const hot = Math.min(1, Math.log10(m + 1) / 1.6);
         const c = new THREE.Color().setHSL((50 - hot * 50) / 360, 0.9, 0.5);
-        const slot = new THREE.Mesh(new THREE.BoxGeometry(gap * 0.86, 0.06, 0.05), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5 }));
+        const slot = new THREE.Mesh(softBox(gap * 0.86, 0.06, 0.05), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5 }));
         slot.position.set((k - PLINKO_ROWS / 2) * gap, top - PLINKO_ROWS * rowGap - 0.02, z - 0.02);
         g.add(slot);
       });
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 0.16), mat.gold);
+      const crown = new THREE.Mesh(softBox(1.7, 0.16, 0.16), mat.gold);
       crown.position.set(0, 2.45, 0);
       g.add(crown);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(2, 0.2, 1), mat.dark);
+      const foot = new THREE.Mesh(softBox(2, 0.2, 1), mat.dark);
       foot.position.y = 0.1;
       g.add(foot);
       return g;
     }
     case 'horse': {
       const g = new THREE.Group();
-      const track = new THREE.Mesh(new THREE.BoxGeometry(spot.w, 0.9, spot.d), mat.base);
+      const track = new THREE.Mesh(softBox(spot.w, 0.9, spot.d), mat.base);
       track.position.y = 0.45;
       const turf = roundedSlab(spot.w - 0.3, spot.d - 0.3, 0.02, 1.2, mat.felt('#3f7a33'));
       turf.position.y = 0.92;
@@ -370,11 +373,11 @@ function buildTable(spot: TableSpot): THREE.Object3D {
         g.add(rail);
       }
       // 결승선 기둥 (앞 직선 왼쪽)
-      const finish = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.003, 0.65), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      const finish = new THREE.Mesh(softBox(0.02, 0.003, 0.65), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
       finish.position.set(-0.0, 0.962, 0.62);
       g.add(finish);
       // 순위 전광판
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(3.3, 1.6, 0.12), mat.gold);
+      const pole = new THREE.Mesh(softBox(3.3, 1.6, 0.12), mat.gold);
       pole.position.set(0, 2.5, -spot.d / 2 - 0.05);
       const board = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 1.45), new THREE.MeshBasicMaterial({ color: '#07140c' }));
       board.position.set(0, 2.5, -spot.d / 2 + 0.02);
@@ -429,10 +432,10 @@ function dragonTable(spot: TableSpot): THREE.Group {
   print.userData.noShadow = true;
   g.add(print);
   // 카드 슈 (딜러 쪽)
-  const shoeBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.26), mat.dark);
+  const shoeBox = new THREE.Mesh(softBox(0.16, 0.09, 0.26), mat.dark);
   shoeBox.position.set(0.75, TABLE_TOP_Y + 0.045, -spot.d / 2 + 0.3);
   shoeBox.rotation.x = -0.12;
-  const shoeLip = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.04), mat.gold);
+  const shoeLip = new THREE.Mesh(softBox(0.17, 0.012, 0.04), mat.gold);
   shoeLip.position.set(0.75, TABLE_TOP_Y + 0.07, -spot.d / 2 + 0.44);
   g.add(shoeBox, shoeLip);
   return g;
@@ -449,10 +452,10 @@ function videoPokerBank(spot: TableSpot): THREE.Group {
     // 몸통 (원목) + 황동 테두리
     const body = roundedSlab(1.15, 0.62, 1.5, 0.06, mat.wood);
     body.position.z = -0.12;
-    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(1.19, 0.03, 0.66), brass);
+    const trimTop = new THREE.Mesh(softBox(1.19, 0.03, 0.66), brass);
     trimTop.position.set(0, 1.53, -0.12);
     // 화면 (기울어진 판) + 베젤
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.05), mat.dark);
+    const bezel = new THREE.Mesh(softBox(0.95, 0.62, 0.05), mat.dark);
     bezel.position.set(0, 1.86, -0.3);
     bezel.rotation.x = -0.18;
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.52), new THREE.MeshBasicMaterial({ color: '#0a1a2a' }));
@@ -464,15 +467,15 @@ function videoPokerBank(spot: TableSpot): THREE.Group {
       screen.userData.dynamic = true;
     }
     // 화면 위 페이테이블 간판
-    const header = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 0.12), mat.wood);
+    const header = new THREE.Mesh(softBox(1.0, 0.22, 0.12), mat.wood);
     header.position.set(0, 2.3, -0.34);
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.15), new THREE.MeshStandardMaterial({ map: vpokerPlate(), emissive: '#ffffff', emissiveMap: vpokerPlate(), emissiveIntensity: 0.25, roughness: 0.5 }));
     plate.position.set(0, 2.3, -0.279);
     plate.userData.noShadow = true;
     // 버튼 데크 (가죽 팔걸이 + 황동 버튼 5개)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.34), leather);
+    const deck = new THREE.Mesh(softBox(1.1, 0.06, 0.34), leather);
     deck.position.set(0, TABLE_TOP_Y - 0.03, 0.27);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.03, 0.03), brass);
+    const lip = new THREE.Mesh(softBox(1.12, 0.03, 0.03), brass);
     lip.position.set(0, TABLE_TOP_Y - 0.0, 0.44);
     m.add(body, trimTop, bezel, screen, header, plate, deck, lip);
     for (let k = 0; k < 5; k++) {
@@ -537,21 +540,21 @@ function towerModel(spot: TableSpot): THREE.Group {
   g.add(base, ring, ledge);
   // 유리 기둥 + 황동 프레임
   const H = 2.1, y0 = 0.9;
-  const glassCol = new THREE.Mesh(new THREE.BoxGeometry(0.86, H, 0.3), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, transparent: true, opacity: 0.07, depthWrite: false }));
+  const glassCol = new THREE.Mesh(softBox(0.86, H, 0.3), new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, transparent: true, opacity: 0.07, depthWrite: false }));
   glassCol.position.y = y0 + H / 2;
   glassCol.userData.noShadow = true;
   glassCol.renderOrder = 2;
   g.add(glassCol);
   // 안쪽 뒤판: 검은 유리 (발판 색이 또렷하게 보이게)
-  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.82, H - 0.04, 0.02), new THREE.MeshStandardMaterial({ color: '#07060a', roughness: 0.15, metalness: 0.4 }));
+  const backPanel = new THREE.Mesh(softBox(0.82, H - 0.04, 0.02), new THREE.MeshStandardMaterial({ color: '#07060a', roughness: 0.15, metalness: 0.4 }));
   backPanel.position.set(0, y0 + H / 2, -0.13);
   g.add(backPanel);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, H, 0.03), brass);
+    const post = new THREE.Mesh(softBox(0.03, H, 0.03), brass);
     post.position.set(sx * 0.43, y0 + H / 2, sz * 0.15);
     g.add(post);
   }
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.08, 0.4), brass);
+  const cap = new THREE.Mesh(softBox(0.96, 0.08, 0.4), brass);
   cap.position.y = y0 + H + 0.04;
   const finial = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 4), brass);
   finial.position.y = y0 + H + 0.22;
@@ -559,7 +562,7 @@ function towerModel(spot: TableSpot): THREE.Group {
   g.add(cap, finial);
   // 발판: 9층 × 4칸을 인스턴스 하나로 (드로우콜 1번). 칸 i = 층 * 4 + 칸, 색과 위치는 games/solo.ts 가 정한다
   const tiles = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 0.1, 0.18),
+    softBox(1, 0.1, 0.18),
     new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.1 }),
     TOWER_FLOORS * 4,
   );
@@ -572,7 +575,7 @@ function towerModel(spot: TableSpot): THREE.Group {
   for (let f = 0; f < TOWER_FLOORS; f++) {
     const y = y0 + 0.14 + f * 0.215;
     // 층 구분 황동 띠
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.008, 0.06), brass);
+    const band = new THREE.Mesh(softBox(0.82, 0.008, 0.06), brass);
     band.position.set(0, y - 0.075, 0.1);
     g.add(band);
     for (let c = 0; c < 4; c++) {
@@ -584,6 +587,54 @@ function towerModel(spot: TableSpot): THREE.Group {
   return g;
 }
 
+/**
+ * 룰렛 바퀴 손보기: Blender 모델은 그릇 뚜껑이 바퀴보다 3cm 높아서 빨강·검정 칸을 덮고 있었다
+ * (칸막이 끝만 보여서 돌아도 멈춘 것처럼 보임). 바퀴를 그릇 위로 올리고, 바깥에 숫자 띠를 붙인다.
+ * 칸 i 의 가운데 각도는 2π(i+0.5)/37, 좌표는 (cos, -sin) — games/rounds.ts 의 공 위치와 같은 약속.
+ */
+function fixRouletteWheel(g: THREE.Group, fromModel: boolean) {
+  const wheel = g.getObjectByName('wheel');
+  if (!wheel) return;
+  if (fromModel) wheel.position.y += 0.035;
+  const S = 1024, outer = 0.47, inner = 0.4;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const c = cv.getContext('2d')!;
+  const px = (r: number) => (r / outer) * (S / 2);
+  const step = (Math.PI * 2) / 37;
+  WHEEL_ORDER.forEach((num, i) => {
+    const a0 = i * step, a1 = (i + 1) * step;
+    // 캔버스는 y가 아래로 → 각도를 뒤집어 그린다
+    c.beginPath();
+    c.arc(S / 2, S / 2, px(outer), -a1, -a0);
+    c.arc(S / 2, S / 2, px(inner), -a0, -a1, true);
+    c.closePath();
+    c.fillStyle = num === 0 ? '#1f7a4a' : REDS.has(num) ? '#a51f2b' : '#18181b';
+    c.fill();
+    c.strokeStyle = '#c9a24a';
+    c.lineWidth = 3;
+    c.stroke();
+    const mid = (i + 0.5) * step;
+    c.save();
+    c.translate(S / 2 + Math.cos(mid) * px((inner + outer) / 2), S / 2 - Math.sin(mid) * px((inner + outer) / 2));
+    c.rotate(-mid + Math.PI / 2);
+    c.fillStyle = '#f4ead2';
+    c.font = '700 34px Georgia, serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(String(num), 0, 0);
+    c.restore();
+  });
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 111, 1), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, transparent: true }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.024;
+  ring.userData.noShadow = true;
+  wheel.add(ring);
+}
+
 /** 머니 휠 바퀴의 반지름과 중심 높이 (games/rounds.ts 가 돌린다) */
 export const MONEY_WHEEL = { r: 1.0, y: 1.75 };
 
@@ -592,13 +643,13 @@ function moneyWheel(): THREE.Group {
   const g = new THREE.Group();
   const { r, y } = MONEY_WHEEL;
   // 받침: 아래 상자 + 양옆 기둥
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.32, 0.8), mat.base);
+  const foot = new THREE.Mesh(softBox(2.3, 0.32, 0.8), mat.base);
   foot.position.y = 0.16;
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.04, 0.84), mat.gold);
+  const trim = new THREE.Mesh(softBox(2.34, 0.04, 0.84), mat.gold);
   trim.position.y = 0.32;
   g.add(foot, trim);
   for (const sx of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, y, 0.14), mat.gold);
+    const post = new THREE.Mesh(softBox(0.12, y, 0.14), mat.gold);
     post.position.set(sx * 0.55, y / 2 + 0.15, -0.12);
     post.rotation.z = sx * 0.28;
     g.add(post);
@@ -698,7 +749,7 @@ export function sicboTray(): THREE.Group {
   tray.name = 'tray';
 
   const { width, depth, wallHeight, rimHeight, wallThickness: t } = TRAY;
-  const feltFloor = new THREE.Mesh(new THREE.BoxGeometry(width, 0.01, depth), mat.felt('#0f4d36'));
+  const feltFloor = new THREE.Mesh(softBox(width, 0.01, depth), mat.felt('#0f4d36'));
   feltFloor.position.y = -0.005 + 0.002;
   tray.add(feltFloor);
 
@@ -710,18 +761,18 @@ export function sicboTray(): THREE.Group {
     [width, t, 0, -depth / 2 - t / 2],
   ];
   for (const [sx, sz, x, z] of rims) {
-    const r = new THREE.Mesh(new THREE.BoxGeometry(sx, rimHeight, sz), mat.wood);
+    const r = new THREE.Mesh(softBox(sx, rimHeight, sz), mat.wood);
     r.position.set(x, rimHeight / 2, z);
     tray.add(r);
     // 유리 벽 (물리 벽과 같은 높이)
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.4, wallHeight - rimHeight, sz === t ? sz * 0.4 : sz), mat.glass);
+    const glass = new THREE.Mesh(softBox(sx * 0.4, wallHeight - rimHeight, sz === t ? sz * 0.4 : sz), mat.glass);
     glass.position.set(x, rimHeight + (wallHeight - rimHeight) / 2, z);
     glass.userData.noShadow = true;
     glass.renderOrder = 2;
     tray.add(glass);
   }
   // 유리 뚜껑
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(width + 2 * t, 0.01, depth + 2 * t), mat.glass);
+  const lid = new THREE.Mesh(softBox(width + 2 * t, 0.01, depth + 2 * t), mat.glass);
   lid.position.y = wallHeight;
   lid.userData.noShadow = true;
   lid.renderOrder = 2;

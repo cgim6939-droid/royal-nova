@@ -12,6 +12,7 @@ import { Blackjack, Hilo, Keno, Mines, Plinko, Slots, Tower, VideoPoker } from '
 import { Baccarat, Crash, Craps, DragonTiger, HorseRace, MoneyWheel, Roulette } from './games/rounds.ts';
 import { Holdem } from './games/holdem.ts';
 import type { GameId } from '../../shared/world.ts';
+import { GAME_UNLOCK, lockedMsg, maxBet } from '../../shared/limits.ts';
 
 const COLORS = ['#e8604c', '#4c9be8', '#5cc98a', '#e8b84c', '#a66be0', '#e86bb4', '#4cd0d0', '#9aa3ad'];
 const REACTIONS = ['🎉', '😭', '😎', '🤑', '😱', '👏', '🔥', '💀'];
@@ -49,6 +50,8 @@ export interface GameHost {
   sendTo(playerId: string, msg: ServerMsg): void;
   nameOf(playerId: string): string;
   onlineIds(): string[];
+  /** 이 사람이 한 판에 걸 수 있는 최대 칩 (레벨 제한) */
+  betCap(playerId: string): number;
 }
 
 export class Room implements GameHost {
@@ -90,6 +93,16 @@ export class Room implements GameHost {
       broadcast: (msg) => this.broadcast(msg),
       system: (text) => this.system(text),
       spend: (pid, amount) => {
+        // 레벨 제한: 안 열린 게임, 한도를 넘는 베팅은 거절하고 이유를 남긴다 (홀덤 바이인은 한도 제외)
+        const lv = this.members.get(pid)?.level ?? 1;
+        if (lv < GAME_UNLOCK[game]) {
+          this.deny = lockedMsg(GAME_UNLOCK[game]);
+          return false;
+        }
+        if (game !== 'holdem' && amount > maxBet(lv)) {
+          this.deny = `지금 레벨(Lv.${lv})에서는 한 번에 ${maxBet(lv).toLocaleString()}칩까지 걸 수 있어요`;
+          return false;
+        }
         const ok = this.spend(pid, amount);
         if (ok) activity(pid, 'bet', amount);
         return ok;
@@ -103,6 +116,7 @@ export class Room implements GameHost {
       sendTo: (pid, msg) => this.sendTo(pid, msg),
       nameOf: (pid) => this.nameOf(pid),
       onlineIds: () => this.onlineIds(),
+      betCap: (pid) => this.betCap(pid),
     };
   }
 
@@ -201,7 +215,13 @@ export class Room implements GameHost {
   handle(id: string, msg: ClientMsg): void {
     const m = this.members.get(id);
     if (!m?.ws) return;
-    const fail = (err: string | null) => err && this.send(m, { t: 'error', message: err });
+    // 레벨 제한으로 거절됐으면 '칩이 부족해요' 대신 진짜 이유를 보낸다
+    const fail = (err: string | null) => {
+      const why = this.deny ?? err;
+      this.deny = null;
+      return why && this.send(m, { t: 'error', message: why });
+    };
+    this.deny = null;
 
     switch (msg.t) {
       case 'move': {
@@ -274,6 +294,12 @@ export class Room implements GameHost {
         this.sicbo.throwDice(id, { power: Number(msg.power), aim: Number(msg.aim) }).then(fail);
         return;
     }
+  }
+
+  private deny: string | null = null;
+
+  betCap(playerId: string): number {
+    return maxBet(this.members.get(playerId)?.level ?? 1);
   }
 
   // 칩은 항상 DB에서 원자적으로 바꾼다. 같은 계정이 다른 방에 있어도 잔액이 꼬이지 않는다.

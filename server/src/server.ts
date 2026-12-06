@@ -2,6 +2,7 @@
 // HTTP로는 빌드된 클라이언트 정적 파일을 제공한다.
 
 import { createServer, type Server } from 'node:http';
+import { GOOD_BY_ID } from '../../shared/boxes.ts';
 import { backupStatus } from './backup.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
@@ -56,6 +57,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     return {
       username: p.username, nickname: p.nickname, chips: p.chips, look: p.look, inventory: p.inventory,
       businesses: p.businesses, income: incomePerTick(p.businesses), nextIncomeIn: nextIncomeIn(), progress: progress.info(a.id),
+      goods: store.goods(a.id), collected: store.collected(a.id),
     };
   };
   // 성장: 레벨업·미션 완료 등은 바로 알리고, 경험치 막대 같은 잔잔한 변화는 1초에 한 번만 보낸다
@@ -221,16 +223,73 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         if (!fail(store.setAppearance(c.account.id, msg.appearance))) refresh(c, true);
         return;
       case 'shop:buy':
-        if (!fail(store.buyItem(c.account.id, String(msg.item)))) refresh(c);
+        if (!fail(store.buyItem(c.account.id, String(msg.item), progress.level(c.account.id)))) refresh(c);
         return;
       case 'inv:equip':
         if (!SLOTS.includes(msg.slot)) return void fail('잘못된 칸이에요');
         if (!fail(store.equip(c.account.id, msg.slot, msg.item === null ? null : String(msg.item)))) refresh(c, true);
         return;
       case 'biz:buy':
-        if (!fail(store.buyBusiness(c.account.id, String(msg.id)))) {
+        if (!fail(store.buyBusiness(c.account.id, String(msg.id), progress.level(c.account.id)))) {
           refresh(c);
           progress.onBusiness(c.account.id);
+        }
+        return;
+      case 'box:open': {
+        const r = store.openBoxes(c.account.id, Math.floor(Number(msg.n)), progress.level(c.account.id));
+        if (typeof r === 'string') return void fail(r);
+        refresh(c);
+        send(c, { t: 'box:result', goods: r });
+        // 정말 드문 게 나오면 모두에게 자랑
+        const best = r.map((id) => GOOD_BY_ID[id]).sort((a, b) => b.value - a.value)[0];
+        if (best && best.value >= 500) {
+          const text = `🎁 ${c.account.nickname}님이 랜덤 박스에서 ${best.emoji} ${best.name}을(를) 뽑았어요!`;
+          for (const r2 of rooms.values()) r2.system(text);
+        }
+        return;
+      }
+      case 'goods:sell': {
+        const r = store.sellGoods(c.account.id, String(msg.good), Math.floor(Number(msg.qty)));
+        if (typeof r === 'string') return void fail(r);
+        refresh(c);
+        return;
+      }
+      case 'market:fetch':
+        send(c, { t: 'market', listings: store.listings(c.account.id) });
+        return;
+      case 'market:list':
+        if (!fail(store.listGood(c.account.id, String(msg.good), Math.floor(Number(msg.price))))) {
+          refresh(c);
+          send(c, { t: 'market', listings: store.listings(c.account.id), notice: '장터에 올렸어요' });
+        }
+        return;
+      case 'market:cancel':
+        if (!fail(store.cancelListing(c.account.id, Math.floor(Number(msg.id))))) {
+          refresh(c);
+          send(c, { t: 'market', listings: store.listings(c.account.id), notice: '판매를 취소했어요' });
+        }
+        return;
+      case 'market:buy': {
+        const r = store.buyListing(c.account.id, Math.floor(Number(msg.id)));
+        if (typeof r === 'string') {
+          fail(r);
+          send(c, { t: 'market', listings: store.listings(c.account.id) });
+          return;
+        }
+        refresh(c);
+        const g = GOOD_BY_ID[r.good];
+        send(c, { t: 'market', listings: store.listings(c.account.id), notice: `${g.emoji} ${g.name}을(를) 샀어요` });
+        const seller = online.get(r.sellerId);
+        if (seller?.account) {
+          refresh(seller);
+          send(seller, { t: 'market', listings: store.listings(r.sellerId), notice: `💰 ${g.name}이(가) 팔렸어요 +${r.got.toLocaleString()}칩` });
+        }
+        return;
+      }
+      case 'collection:claim':
+        if (!fail(store.claimCollection(c.account.id))) {
+          refresh(c);
+          for (const r2 of rooms.values()) r2.system(`📜 ${c.account.nickname}님이 랜덤 박스 도감을 완성했어요!`);
         }
         return;
       case 'daily:claim':

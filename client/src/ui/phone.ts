@@ -9,15 +9,20 @@ import { CLOTH_COLORS, HAIR_COLORS, HAIR_STYLES, SKIN_TONES, type Appearance, ty
 import { profile } from './profile.ts';
 import { preview } from './preview.ts';
 import { sfx } from './sound.ts';
+import { BIZ_UNLOCK, BOX_UNLOCK, RARITY_UNLOCK } from '../../../shared/limits.ts';
+import { BOX_BULK, BOX_PRICE, COLLECTION_REWARD, GOODS, GOOD_BY_ID, MARKET_FEE, MARKET_MAX_X, goodChance, type GoodDef } from '../../../shared/boxes.ts';
 
-export type AppId = 'home' | 'biz' | 'shop' | 'bag' | 'style';
+export type AppId = 'home' | 'biz' | 'shop' | 'bag' | 'style' | 'box' | 'market';
 
 const APPS: { id: Exclude<AppId, 'home'>; name: string; icon: string; color: string }[] = [
   { id: 'biz', name: '내 사업', icon: '💼', color: 'linear-gradient(135deg,#f6d365,#d4a017)' },
   { id: 'shop', name: '명품관', icon: '🛍️', color: 'linear-gradient(135deg,#ff6a88,#b8235a)' },
   { id: 'bag', name: '가방', icon: '🎒', color: 'linear-gradient(135deg,#6a85ff,#3a3fbf)' },
   { id: 'style', name: '꾸미기', icon: '👔', color: 'linear-gradient(135deg,#5ee7b0,#1f8a6a)' },
+  { id: 'box', name: '랜덤 박스', icon: '🎁', color: 'linear-gradient(135deg,#c084fc,#6d28d9)' },
+  { id: 'market', name: '온라인 장터', icon: '🏪', color: 'linear-gradient(135deg,#fdba74,#c2410c)' },
 ];
+type MarketTab = 'buy' | 'mine' | 'goods' | 'book';
 
 const fmt = (n: number) => n.toLocaleString();
 const short = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${+(n / 1000).toFixed(1)}K` : fmt(n));
@@ -27,6 +32,10 @@ export class Phone {
   private screen: HTMLElement;
   private app: AppId = 'home';
   private shopSlot: Slot = 'outfit';
+  private marketTab: MarketTab = 'buy';
+  /** 방금 연 박스 결과 (연출이 끝날 때까지 보여 준다) */
+  private reveal: string[] | null = null;
+  private opening = false;
   private draft: Appearance | null = null;
   private raf = 0;
   open = false;
@@ -51,7 +60,15 @@ export class Phone {
 
     profile.on(() => this.open && this.render());
     profile.onIncome((amount, offline) => this.banner(offline ? `💤 자리 비운 동안 +${fmt(amount)}칩` : `💰 사업 수익 +${fmt(amount)}칩`));
-    profile.onError((m) => this.banner(`⚠️ ${m}`, true));
+    profile.onError((m) => {
+      this.opening = false;
+      this.banner(`⚠️ ${m}`, true);
+    });
+    profile.onBox((goods) => this.showReveal(goods));
+    profile.onMarket((notice) => {
+      if (notice) this.banner(notice);
+      if (this.open && this.app === 'market') this.render();
+    });
 
     addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement;
@@ -98,6 +115,8 @@ export class Phone {
 
   private go(app: AppId) {
     this.app = app;
+    if (app === 'market') this.net.send({ t: 'market:fetch' });
+    if (app !== 'box') this.reveal = null;
     this.draft = null;
     sfx.tick();
     this.render();
@@ -138,6 +157,8 @@ export class Phone {
       case 'shop': return this.renderShop(a);
       case 'bag': return this.renderBag(a);
       case 'style': return this.renderStyle(a);
+      case 'box': return this.renderBox(a);
+      case 'market': return this.renderMarket(a);
     }
   }
 
@@ -180,7 +201,9 @@ export class Phone {
       const cost = nextLevelCost(b, lv);
       const prevOwned = i === 0 || (a.businesses[BUSINESSES[i - 1].id] ?? 0) > 0;
       const max = lv >= MAX_BUSINESS_LEVEL;
-      const can = a.chips >= cost && !max;
+      const need = BIZ_UNLOCK[b.id] ?? 1;
+      const lvLocked = a.progress.level < need;
+      const can = a.chips >= cost && !max && !lvLocked;
       return `
         <div class="biz ${lv ? 'owned' : ''} ${prevOwned || lv ? '' : 'locked'}">
           <div class="biz-icon">${b.emoji}</div>
@@ -190,7 +213,7 @@ export class Phone {
             <div class="biz-inc">${lv ? `+${fmt(b.income * lv)} / 10초` : `레벨당 +${fmt(b.income)} / 10초`}</div>
           </div>
           <button class="biz-buy ${can ? 'primary' : ''}" data-biz="${b.id}" ${can ? '' : 'disabled'}>
-            ${max ? 'MAX' : `<small>${lv ? '업그레이드' : '창업'}</small>${short(cost)}`}
+            ${max ? 'MAX' : lvLocked ? `<small>🔒 잠김</small>Lv.${need}` : `<small>${lv ? '업그레이드' : '창업'}</small>${short(cost)}`}
           </button>
         </div>`;
     }).join('');
@@ -217,9 +240,13 @@ export class Phone {
   private itemCard(item: ItemDef, a: AccountInfo, mode: 'shop' | 'bag') {
     const owned = a.inventory.includes(item.id);
     const worn = a.look.equipped[item.slot] === item.id;
-    const can = a.chips >= item.price;
+    const need = RARITY_UNLOCK[item.rarity];
+    const lvLocked = a.progress.level < need;
+    const can = a.chips >= item.price && !lvLocked;
     const action = mode === 'shop'
-      ? owned ? `<span class="tag">${worn ? '착용 중' : '보유'}</span>` : `<button class="${can ? 'primary' : ''}" data-buy="${item.id}" ${can ? '' : 'disabled'}>${short(item.price)}</button>`
+      ? owned ? `<span class="tag">${worn ? '착용 중' : '보유'}</span>`
+        : lvLocked ? `<button disabled>🔒 Lv.${need}</button>`
+        : `<button class="${can ? 'primary' : ''}" data-buy="${item.id}" ${can ? '' : 'disabled'}>${short(item.price)}</button>`
       : `<span class="tag ${worn ? 'on' : ''}">${worn ? '착용 중' : '착용'}</span>`;
     return `
       <div class="item ${worn ? 'worn' : ''}" ${mode === 'bag' ? `data-equip="${item.id}"` : ''} style="--rar:${RARITY_COLOR[item.rarity]}">
@@ -231,9 +258,10 @@ export class Phone {
   }
 
   private renderShop(a: AccountInfo) {
-    const items = ITEMS.filter((i) => i.slot === this.shopSlot);
+    const items = ITEMS.filter((i) => i.slot === this.shopSlot && !i.hidden);
     this.screen.innerHTML = `
       ${this.header('🛍️ 명품관', `내 칩 ${fmt(a.chips)}`)}
+      <button class="box-promo" data-go="box"><span>🎁</span><div><b>랜덤 박스</b><small>${BOX_PRICE}칩 · 꽝 없음 · 최대 1,000칩짜리 블랙 다이아</small></div><i>›</i></button>
       <nav class="ptabs">${SLOTS.map((s) => `<button data-slot="${s}" class="${s === this.shopSlot ? 'on' : ''}">${SLOT_LABEL[s]}</button>`).join('')}</nav>
       <div class="items">${items.map((i) => this.itemCard(i, a, 'shop')).join('')}</div>`;
     this.bind();
@@ -335,5 +363,136 @@ export class Phone {
       this.banner('✨ 저장했어요');
       this.draft = null;
     };
+  }
+
+  // ───────── 랜덤 박스 ─────────
+
+  private goodCard(g: GoodDef, extra = '') {
+    return `<div class="good" style="--gc:${g.color}"><span class="g-emoji">${g.emoji}</span><span class="g-name">${g.name}</span><span class="g-val">${fmt(g.value)}칩</span>${extra}</div>`;
+  }
+
+  private renderBox(a: AccountInfo) {
+    const locked = a.progress.level < BOX_UNLOCK;
+    const can1 = !locked && a.chips >= BOX_PRICE && !this.opening;
+    const can10 = !locked && a.chips >= BOX_PRICE * BOX_BULK && !this.opening;
+    const reveal = this.reveal
+      ? `<div class="reveal ${this.reveal.length > 1 ? 'many' : ''}">${this.reveal
+          .map((id, i) => {
+            const g = GOOD_BY_ID[id];
+            return `<div class="rv ${g.value >= 250 ? 'rare' : ''} ${g.value >= 1000 ? 'legend' : ''}" style="--gc:${g.color};--d:${i * 0.12}s"><span>${g.emoji}</span><b>${g.name}</b><small>${fmt(g.value)}칩</small></div>`;
+          })
+          .join('')}</div>
+         <div class="rv-sum">합계 ${fmt(this.reveal.reduce((t, id) => t + GOOD_BY_ID[id].value, 0))}칩어치 · 박스 값 ${fmt(this.reveal.length * BOX_PRICE)}칩</div>`
+      : `<div class="giftbox ${this.opening ? 'shake' : ''}"><div class="lid"></div><div class="body"></div><div class="ribbon"></div></div>`;
+    this.screen.innerHTML = `
+      ${this.header('🎁 랜덤 박스', `한 개 ${BOX_PRICE}칩 · 꽝 없음`)}
+      <div class="box-stage">${reveal}</div>
+      <div class="box-actions">
+        ${locked ? `<p class="hint">🔒 Lv.${BOX_UNLOCK}부터 열 수 있어요</p>` : ''}
+        <button class="${can1 ? 'primary' : ''}" data-open="1" ${can1 ? '' : 'disabled'}>1개 열기 · ${BOX_PRICE}칩</button>
+        <button class="${can10 ? 'primary' : ''}" data-open="${BOX_BULK}" ${can10 ? '' : 'disabled'}>${BOX_BULK}개 열기 · ${fmt(BOX_PRICE * BOX_BULK)}칩</button>
+      </div>
+      <div class="bag-title">나오는 것 <span class="hint">비쌀수록 극악</span></div>
+      <div class="odds">${GOODS.map((g) => `<div class="odd" style="--gc:${g.color}"><span>${g.emoji} ${g.name}</span><b>${fmt(g.value)}칩</b><em>${goodChance(g)}</em></div>`).join('')}</div>
+      <div class="widget tip">💡 나온 수집품은 <b>온라인 장터</b>에서 고물상에 정가로 팔거나, 다른 사람에게 더 비싸게 팔 수 있어요.</div>
+      <button class="ghost wide" data-go="market">🏪 온라인 장터로</button>`;
+    this.bind();
+    for (const b of this.screen.querySelectorAll<HTMLButtonElement>('[data-open]')) {
+      b.onclick = () => {
+        this.opening = true;
+        this.reveal = null;
+        this.net.send({ t: 'box:open', n: Number(b.dataset.open) });
+        sfx.chip();
+        this.render();
+      };
+    }
+  }
+
+  private showReveal(goods: string[]) {
+    // 상자가 잠깐 흔들린 뒤 열린다
+    setTimeout(() => {
+      this.opening = false;
+      this.reveal = goods;
+      const best = Math.max(...goods.map((id) => GOOD_BY_ID[id].value));
+      if (best >= 250) sfx.win(best / 50);
+      else sfx.tick();
+      if (this.open && this.app === 'box') this.render();
+    }, 650);
+  }
+
+  // ───────── 온라인 장터 ─────────
+
+  private renderMarket(a: AccountInfo) {
+    const tabs: [MarketTab, string][] = [['buy', '사기'], ['mine', '내 판매'], ['goods', '내 수집품'], ['book', '도감']];
+    let body = '';
+    const list = profile.listings;
+    if (this.marketTab === 'buy') {
+      const others = list.filter((l) => !l.mine);
+      body = others.length
+        ? `<div class="mk-list">${others.map((l) => {
+            const g = GOOD_BY_ID[l.good];
+            const can = a.chips >= l.price;
+            return `<div class="mk" style="--gc:${g.color}"><span class="g-emoji">${g.emoji}</span><div><b>${g.name}</b><small>${l.seller} · 정가 ${fmt(g.value)}</small></div>
+              <button class="${can ? 'primary' : ''}" data-buyl="${l.id}" ${can ? '' : 'disabled'}>${short(l.price)}</button></div>`;
+          }).join('')}</div>`
+        : '<div class="empty-bag">아직 올라온 물건이 없어요</div>';
+    } else if (this.marketTab === 'mine') {
+      const mine = list.filter((l) => l.mine);
+      body = mine.length
+        ? `<div class="mk-list">${mine.map((l) => {
+            const g = GOOD_BY_ID[l.good];
+            return `<div class="mk" style="--gc:${g.color}"><span class="g-emoji">${g.emoji}</span><div><b>${g.name}</b><small>${fmt(l.price)}칩에 판매 중 · 팔리면 +${fmt(Math.floor(l.price * (1 - MARKET_FEE)))}</small></div>
+              <button class="ghost" data-cancel="${l.id}">내리기</button></div>`;
+          }).join('')}</div>`
+        : '<div class="empty-bag">판매 중인 물건이 없어요<br/><small>내 수집품에서 올릴 수 있어요</small></div>';
+    } else if (this.marketTab === 'goods') {
+      const owned = GOODS.filter((g) => (a.goods[g.id] ?? 0) > 0);
+      const total = owned.reduce((t, g) => t + g.value * a.goods[g.id], 0);
+      body = owned.length
+        ? `<div class="mk-sum">전부 고물상에 팔면 <b>${fmt(total)}칩</b> <button class="ghost" data-sellall>전부 팔기</button></div>
+           <div class="mk-list">${owned.map((g) => `<div class="mk" style="--gc:${g.color}"><span class="g-emoji">${g.emoji}</span><div><b>${g.name} ×${a.goods[g.id]}</b><small>고물상 ${fmt(g.value)}칩</small></div>
+              <div class="mk-btns"><button class="ghost" data-sell="${g.id}">팔기</button><button class="primary" data-list="${g.id}">장터에</button></div></div>`).join('')}</div>`
+        : `<div class="empty-bag">수집품이 없어요<br/><button class="primary" data-go="box">🎁 랜덤 박스 열기</button></div>`;
+    } else {
+      const have = GOODS.filter((g) => (a.goods[g.id] ?? 0) > 0).length;
+      body = `
+        <div class="book-head">${a.collected ? '📜 도감 완성! 수집왕 배지를 받았어요' : `${have} / ${GOODS.length}종 모음`}</div>
+        <div class="book">${GOODS.map((g) => this.goodCard(g, (a.goods[g.id] ?? 0) > 0 || a.collected ? '' : '<i class="g-lock">?</i>')).join('')}</div>
+        <p class="hint">7종을 하나씩 바치면 <b>${fmt(COLLECTION_REWARD.chips)}칩</b>과 자랑템 <b>📜 수집왕 배지</b>를 줘요 (한 번만)</p>
+        ${a.collected ? '' : `<button class="${have === GOODS.length ? 'primary' : ''} wide" data-claim ${have === GOODS.length ? '' : 'disabled'}>도감 완성하기</button>`}`;
+    }
+    this.screen.innerHTML = `
+      ${this.header('🏪 온라인 장터', `내 칩 ${fmt(a.chips)} · 수수료 ${MARKET_FEE * 100}%`)}
+      <nav class="ptabs">${tabs.map(([t, n]) => `<button data-mtab="${t}" class="${t === this.marketTab ? 'on' : ''}">${n}</button>`).join('')}</nav>
+      ${body}`;
+    this.bind();
+    for (const b of this.screen.querySelectorAll<HTMLElement>('[data-mtab]')) {
+      b.onclick = () => {
+        this.marketTab = b.dataset.mtab as MarketTab;
+        if (this.marketTab === 'buy' || this.marketTab === 'mine') this.net.send({ t: 'market:fetch' });
+        this.render();
+      };
+    }
+    for (const b of this.screen.querySelectorAll<HTMLButtonElement>('[data-buyl]')) b.onclick = () => { b.disabled = true; this.net.send({ t: 'market:buy', id: Number(b.dataset.buyl) }); sfx.chip(); };
+    for (const b of this.screen.querySelectorAll<HTMLButtonElement>('[data-cancel]')) b.onclick = () => { b.disabled = true; this.net.send({ t: 'market:cancel', id: Number(b.dataset.cancel) }); };
+    for (const b of this.screen.querySelectorAll<HTMLButtonElement>('[data-sell]')) b.onclick = () => { this.net.send({ t: 'goods:sell', good: b.dataset.sell!, qty: 1 }); sfx.chip(); };
+    this.screen.querySelector<HTMLButtonElement>('[data-sellall]')?.addEventListener('click', () => {
+      for (const g of GOODS) if ((a.goods[g.id] ?? 0) > 0) this.net.send({ t: 'goods:sell', good: g.id, qty: a.goods[g.id] });
+      sfx.win(1);
+    });
+    for (const b of this.screen.querySelectorAll<HTMLButtonElement>('[data-list]')) {
+      b.onclick = () => {
+        const g = GOOD_BY_ID[b.dataset.list!];
+        const raw = prompt(`${g.emoji} ${g.name} 판매 가격 (${fmt(g.value)} ~ ${fmt(g.value * MARKET_MAX_X)}칩)`, String(g.value * 2));
+        if (raw === null) return;
+        const price = Math.floor(Number(raw.replace(/[^0-9]/g, '')));
+        if (!price) return this.banner('⚠️ 가격을 숫자로 적어 주세요', true);
+        this.net.send({ t: 'market:list', good: g.id, price });
+      };
+    }
+    this.screen.querySelector<HTMLButtonElement>('[data-claim]')?.addEventListener('click', () => {
+      this.net.send({ t: 'collection:claim' });
+      sfx.win(5);
+    });
   }
 }

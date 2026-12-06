@@ -3,11 +3,13 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { dirname } from 'node:path';
 import { START_CHIPS } from '../../shared/protocol.ts';
 import { randomAppearance, sanitizeAppearance, type Appearance, type Equipped, type Look, type Slot } from '../../shared/look.ts';
 import { ITEM_BY_ID } from '../../shared/items.ts';
+import { BIZ_UNLOCK, BOX_UNLOCK, RARITY_UNLOCK, lockedMsg } from '../../shared/limits.ts';
+import { BOX_PRICE, COLLECTION_REWARD, GOODS, GOOD_BY_ID, MARKET_FEE, MARKET_MAX_MINE, MARKET_MAX_X, rollGood, type Listing } from '../../shared/boxes.ts';
 import { BUSINESS_BY_ID, MAX_BUSINESS_LEVEL, incomePerTick, nextLevelCost, offlineIncome } from '../../shared/economy.ts';
 
 export interface Account {
@@ -67,6 +69,19 @@ export class AccountStore {
         account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
         expires_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS goods (
+        account_id INTEGER NOT NULL,
+        good TEXT NOT NULL,
+        qty INTEGER NOT NULL,
+        PRIMARY KEY (account_id, good)
+      );
+      CREATE TABLE IF NOT EXISTS market (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        seller_id INTEGER NOT NULL,
+        good TEXT NOT NULL,
+        price INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
     `);
     // 예전 DB에 새 열 추가 (꾸미기·인벤토리·사업)
     const cols = new Set((this.db.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]).map((c) => c.name));
@@ -80,9 +95,25 @@ export class AccountStore {
     add('xp', 'INTEGER NOT NULL DEFAULT 0');
     add('daily', "TEXT NOT NULL DEFAULT '{}'");
     add('missions', "TEXT NOT NULL DEFAULT '{}'");
+    add('collected', 'INTEGER NOT NULL DEFAULT 0');
     // 서버 점검용으로 만들었던 테스트 계정 정리 (랭킹에 '점검'이 잔뜩 보이던 것)
     this.db.exec("DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검')");
     this.db.exec("DELETE FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검'");
+    this.db.exec('DELETE FROM goods WHERE account_id NOT IN (SELECT id FROM accounts)');
+    this.db.exec('DELETE FROM market WHERE seller_id NOT IN (SELECT id FROM accounts)');
+  }
+
+  /** 여러 줄을 한 번에: 중간에 실패하면 모두 되돌린다 */
+  private tx<T>(fn: () => T): T {
+    this.db.exec('BEGIN');
+    try {
+      const r = fn();
+      this.db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
   }
 
   private get(id: number): Account {
@@ -209,9 +240,11 @@ export class AccountStore {
     return null;
   }
 
-  buyItem(accountId: number, itemId: string): string | null {
+  /** level 을 주면 등급별 레벨 제한을 지킨다 (테스트는 생략 가능 = 제한 없음) */
+  buyItem(accountId: number, itemId: string, level = 999): string | null {
     const item = ITEM_BY_ID[itemId];
-    if (!item) return '없는 상품이에요';
+    if (!item || item.hidden) return '없는 상품이에요';
+    if (level < RARITY_UNLOCK[item.rarity]) return lockedMsg(RARITY_UNLOCK[item.rarity]);
     const p = this.profile(accountId);
     if (p.inventory.includes(itemId)) return '이미 가지고 있어요';
     if (this.spend(accountId, item.price) === null) return '칩이 부족해요';
@@ -235,9 +268,10 @@ export class AccountStore {
   }
 
   /** 사업을 열거나 한 단계 올린다 */
-  buyBusiness(accountId: number, bizId: string): string | null {
+  buyBusiness(accountId: number, bizId: string, playerLevel = 999): string | null {
     const def = BUSINESS_BY_ID[bizId];
     if (!def) return '없는 사업이에요';
+    if (playerLevel < (BIZ_UNLOCK[bizId] ?? 1)) return lockedMsg(BIZ_UNLOCK[bizId]);
     const p = this.profile(accountId);
     const level = p.businesses[bizId] ?? 0;
     if (level >= MAX_BUSINESS_LEVEL) return '최고 레벨이에요';
@@ -271,6 +305,118 @@ export class AccountStore {
 
   setProgress(accountId: number, p: { xp: number; daily: unknown; missions: unknown }) {
     this.db.prepare('UPDATE accounts SET xp = ?, daily = ?, missions = ? WHERE id = ?').run(Math.floor(p.xp), JSON.stringify(p.daily ?? {}), JSON.stringify(p.missions ?? {}), accountId);
+  }
+
+  // ───────── 랜덤 박스 · 수집품 · 온라인 장터 · 도감 ─────────
+
+  goods(accountId: number): Record<string, number> {
+    const rows = this.db.prepare('SELECT good, qty FROM goods WHERE account_id = ? AND qty > 0').all(accountId) as { good: string; qty: number }[];
+    return Object.fromEntries(rows.map((r) => [r.good, r.qty]));
+  }
+
+  collected(accountId: number): boolean {
+    const r = this.db.prepare('SELECT collected FROM accounts WHERE id = ?').get(accountId) as { collected: number } | undefined;
+    return !!r?.collected;
+  }
+
+  private addGood(accountId: number, good: string, n: number) {
+    this.db
+      .prepare('INSERT INTO goods (account_id, good, qty) VALUES (?, ?, ?) ON CONFLICT(account_id, good) DO UPDATE SET qty = qty + excluded.qty')
+      .run(accountId, good, n);
+  }
+
+  private takeGood(accountId: number, good: string, n: number): boolean {
+    const r = this.db.prepare('UPDATE goods SET qty = qty - ? WHERE account_id = ? AND good = ? AND qty >= ?').run(n, accountId, good, n);
+    return Number(r.changes) > 0;
+  }
+
+  /** 박스 n개를 연다. 성공하면 나온 수집품 id 목록 */
+  openBoxes(accountId: number, n: number, level = 999): string | string[] {
+    if (level < BOX_UNLOCK) return lockedMsg(BOX_UNLOCK);
+    if (n !== 1 && n !== 10) return '1개나 10개씩 열 수 있어요';
+    return this.tx(() => {
+      if (this.spend(accountId, BOX_PRICE * n) === null) return '칩이 부족해요';
+      const out: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const g = rollGood(randomInt(1_000_000) / 1_000_000);
+        this.addGood(accountId, g.id, 1);
+        out.push(g.id);
+      }
+      return out;
+    });
+  }
+
+  /** 고물상에 정가로 판다. 받은 칩 */
+  sellGoods(accountId: number, good: string, qty: number): string | number {
+    const def = GOOD_BY_ID[good];
+    if (!def || !Number.isInteger(qty) || qty <= 0 || qty > 100_000) return '잘못된 요청이에요';
+    return this.tx(() => {
+      if (!this.takeGood(accountId, good, qty)) return '수집품이 모자라요';
+      this.credit(accountId, def.value * qty);
+      return def.value * qty;
+    });
+  }
+
+  /** 장터에 하나 올린다 (올리는 동안 수집품은 장터가 맡아 둔다) */
+  listGood(accountId: number, good: string, price: number): string | null {
+    const def = GOOD_BY_ID[good];
+    if (!def) return '없는 수집품이에요';
+    if (!Number.isInteger(price) || price < def.value || price > def.value * MARKET_MAX_X)
+      return `가격은 ${def.value.toLocaleString()}~${(def.value * MARKET_MAX_X).toLocaleString()}칩 사이로 정해 주세요`;
+    const mine = this.db.prepare('SELECT COUNT(*) AS n FROM market WHERE seller_id = ?').get(accountId) as { n: number };
+    if (mine.n >= MARKET_MAX_MINE) return `한 사람이 ${MARKET_MAX_MINE}개까지 올릴 수 있어요`;
+    return this.tx(() => {
+      if (!this.takeGood(accountId, good, 1)) return '수집품이 없어요';
+      this.db.prepare('INSERT INTO market (seller_id, good, price, created_at) VALUES (?, ?, ?, ?)').run(accountId, good, price, Date.now());
+      return null;
+    });
+  }
+
+  cancelListing(accountId: number, id: number): string | null {
+    return this.tx(() => {
+      const row = this.db.prepare('DELETE FROM market WHERE id = ? AND seller_id = ? RETURNING good').get(id, accountId) as { good: string } | undefined;
+      if (!row) return '이미 팔렸거나 없는 물건이에요';
+      this.addGood(accountId, row.good, 1);
+      return null;
+    });
+  }
+
+  /** 장터에서 산다. 판 사람은 수수료를 뗀 칩을 받는다 (접속 중이 아니어도) */
+  buyListing(accountId: number, id: number): string | { sellerId: number; good: string; price: number; got: number } {
+    return this.tx(() => {
+      const row = this.db.prepare('SELECT seller_id, good, price FROM market WHERE id = ?').get(id) as { seller_id: number; good: string; price: number } | undefined;
+      if (!row) return '이미 팔렸어요';
+      if (row.seller_id === accountId) return '내 물건은 살 수 없어요';
+      if (this.spend(accountId, row.price) === null) return '칩이 부족해요';
+      this.db.prepare('DELETE FROM market WHERE id = ?').run(id);
+      const got = Math.floor(row.price * (1 - MARKET_FEE));
+      this.credit(row.seller_id, got);
+      this.addGood(accountId, row.good, 1);
+      return { sellerId: row.seller_id, good: row.good, price: row.price, got };
+    });
+  }
+
+  listings(meId: number, limit = 80): Listing[] {
+    const rows = this.db
+      .prepare('SELECT m.id, m.good, m.price, m.created_at, m.seller_id, a.nickname FROM market m JOIN accounts a ON a.id = m.seller_id ORDER BY m.created_at DESC LIMIT ?')
+      .all(limit) as { id: number; good: string; price: number; created_at: number; seller_id: number; nickname: string }[];
+    return rows.map((r) => ({ id: r.id, good: r.good, price: r.price, seller: r.nickname, mine: r.seller_id === meId, at: r.created_at }));
+  }
+
+  /** 도감: 7종을 하나씩 바치면 칩과 수집왕 배지 (한 번만) */
+  claimCollection(accountId: number): string | null {
+    if (this.collected(accountId)) return '이미 도감을 완성했어요';
+    const have = this.goods(accountId);
+    const missing = GOODS.filter((g) => !have[g.id]);
+    if (missing.length) return `아직 없는 수집품: ${missing.map((g) => g.name).join(', ')}`;
+    return this.tx(() => {
+      for (const g of GOODS) if (!this.takeGood(accountId, g.id, 1)) throw new Error('도감 수집품 부족');
+      this.credit(accountId, COLLECTION_REWARD.chips);
+      const inv = this.profile(accountId).inventory;
+      if (!inv.includes(COLLECTION_REWARD.trophy)) inv.push(COLLECTION_REWARD.trophy);
+      this.db.prepare('UPDATE accounts SET inventory = ?, collected = 1 WHERE id = ?').run(JSON.stringify(inv), accountId);
+      return null;
+    });
   }
 
   /** 마지막으로 접속해 있던 시각 (오프라인 수익 계산용) */

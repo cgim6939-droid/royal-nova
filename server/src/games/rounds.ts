@@ -73,6 +73,9 @@ abstract class RoundTable<B extends { amount: number }> implements GameModule {
     const why = this.canBet(pid, b);
     if (why) return why;
     if (this.bets.filter((x) => x.playerId === pid).length >= MAX_BETS) return '베팅이 너무 많아요';
+    const mine = this.bets.reduce((t, x) => t + (x.playerId === pid ? x.bet.amount : 0), 0);
+    const cap = this.host.betCap(pid);
+    if (mine + b.amount > cap) return `지금 레벨에서는 한 판에 ${cap.toLocaleString()}칩까지 걸 수 있어요`;
     if (!this.host.spend(pid, b.amount)) return '칩이 부족해요';
     const same = this.bets.find((x) => x.playerId === pid && this.sameSpot(x.bet, b));
     if (same) same.bet.amount += b.amount;

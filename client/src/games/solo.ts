@@ -3,6 +3,7 @@
 import { celebrateWin } from '../ui/fx.ts';
 import * as THREE from 'three';
 import { SUITS, blackjackValue, hiloRank, rankLabel, type Card } from '../../../shared/cards.ts';
+import { SLOT_PAY, SLOT_CHERRY_PAIR } from '../../../shared/games.ts';
 import {
   TOWER_CFG, TOWER_FLOORS, VPOKER_NAME, VPOKER_ORDER, VPOKER_PAY, pokerHand, towerMultiplier,
   type PokerHand, type TowerLevel, type TowerState, type VpokerState,
@@ -52,7 +53,7 @@ export class SlotsGame extends ClientGame {
       this.autoBtn.classList.toggle('on', this.auto);
       if (this.auto && !this.spinning) this.spin();
     };
-    const pay = h('div', 'paytable', SLOT_SYMBOLS.map((s, i) => `<span>${s}${s}${s} <b>${[7, 12, 25, 50, 100, 500][i]}×</b></span>`).join('') + '<span>🍒🍒 <b>3×</b></span>');
+    const pay = h('div', 'paytable', SLOT_SYMBOLS.map((s, i) => `<span>${s}${s}${s} <b>${SLOT_PAY[i]}×</b></span>`).join('') + `<span>🍒🍒 <b>${SLOT_CHERRY_PAIR}×</b></span>`);
     const actions = h('div', 'actions');
     actions.append(this.autoBtn, this.btn);
     this.body.append(machine, this.info, h('div', 'label', '총 베팅 (5줄에 나눠 걸림)'), this.amt.el, pay, actions);
@@ -113,16 +114,32 @@ export class SlotsGame extends ClientGame {
     });
     setTimeout(() => {
       this.spinning = false;
+      // 같은 그림 3개인 줄만 선을 긋는다. 체리 2개는 그 두 칸만 살짝 표시 (줄이 다 맞은 것처럼 보이지 않게)
+      const svg = ['<svg viewBox="0 0 3 3" preserveAspectRatio="none">'];
+      let triples = 0;
       for (const w of ev.wins) {
-        const ln = h('div', `ln ln${w.line}`);
-        this.lines.appendChild(ln);
-        for (const [rr, row] of SLOT_LINES[w.line]) this.reels[rr].querySelectorAll('.sym')[row]?.classList.add('hit');
+        const cells = SLOT_LINES[w.line];
+        const syms = cells.map(([rr, row]) => st.grid[rr][row]);
+        const triple = syms[0] === syms[1] && syms[1] === syms[2];
+        const hit = triple ? cells : cells.slice(0, 2);
+        for (const [rr, row] of hit) this.reels[rr].querySelectorAll('.sym')[row]?.classList.add(triple ? 'hit' : 'half');
+        if (triple) {
+          triples++;
+          svg.push(`<polyline points="${cells.map(([rr, row]) => `${rr + 0.5},${row + 0.5}`).join(' ')}" />`);
+        }
       }
-      if (ev.won > 0) {
-        this.info.innerHTML = `🎉 <b>+${fmt(ev.won)}</b>칩 (${ev.wins.length}줄)`;
+      svg.push('</svg>');
+      this.lines.innerHTML = triples ? svg.join('') : '';
+      const net = ev.won - ev.bet;
+      if (ev.won > 0 && net > 0) {
+        this.info.innerHTML = `🎉 <b>+${fmt(ev.won)}</b>칩 · ${triples}줄 당첨 (순이익 +${fmt(net)})`;
         sfx.win(ev.won / ev.bet);
         celebrateWin(ev.won, ev.won / ev.bet);
         if (ev.won >= ev.bet * 10) this.ctx.toast(`🎰 대박! +${fmt(ev.won)}칩`, 'big');
+      } else if (ev.won > 0) {
+        // 체리 보너스 등: 건 것보다 적게 돌려받은 경우는 당첨 연출을 하지 않는다
+        this.info.innerHTML = `${triples ? '' : '🍒 체리 2개 · '}<b>${fmt(ev.won)}</b>칩 돌려받음 <span class="loss">(${fmt(net)})</span>`;
+        sfx.tick();
       } else this.info.textContent = '꽝… 한 번 더?';
       this.render();
       if (this.auto && this.open) setTimeout(() => this.auto && this.open && this.spin(), 700);
@@ -151,7 +168,7 @@ interface Ball { path: number[]; t: number; slot: number; mult: number; won: num
 export class PlinkoGame extends ClientGame {
   readonly id = 'plinko' as const;
   readonly title = '플링코';
-  readonly sub = '최대 170배';
+  readonly sub = '최대 160배';
   view = { dist: 0.95, lift: 0.55 };
   private amt = new AmountPicker('plinko', () => this.render(), 10);
   private risk: PlinkoRisk = (localStorage.getItem('plinko-risk') as PlinkoRisk) || 'mid';

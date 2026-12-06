@@ -11,6 +11,8 @@ export interface ItemDef {
   emoji: string;
   desc: string;
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  /** 상점에서 팔지 않는 보상 전용 아이템 */
+  hidden?: boolean;
 }
 
 export const SLOT_LABEL: Record<Slot, string> = {
@@ -79,6 +81,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'jet', name: '전용기', slot: 'trophy', price: 8_000_000, emoji: '🛩️', desc: '라스베이거스 당일치기', rarity: l },
   { id: 'penthouse', name: '펜트하우스', slot: 'trophy', price: 12_000_000, emoji: '🏙️', desc: '야경이 다 내 것', rarity: l },
   { id: 'island', name: '개인 섬', slot: 'trophy', price: 30_000_000, emoji: '🏝️', desc: '지도에 내 이름', rarity: l },
+  { id: 'collector', name: '수집왕 배지', slot: 'trophy', price: 0, emoji: '📜', desc: '랜덤 박스 도감을 다 채웠다', rarity: l, hidden: true },
   { id: 'nova_trophy', name: '로열 노바 트로피', slot: 'trophy', price: 100_000_000, emoji: '🏆', desc: '진짜 끝판왕만', rarity: l },
 ];
 

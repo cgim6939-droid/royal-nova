@@ -13,7 +13,7 @@ export const SLOT_WEIGHTS = [7, 6, 4, 3, 2, 1];
 /** 같은 그림 3개일 때 라인 베팅의 몇 배 */
 export const SLOT_PAY = [7, 12, 25, 50, 100, 500];
 /** 체리 2개(앞의 두 칸) */
-export const SLOT_CHERRY_PAIR = 3;
+export const SLOT_CHERRY_PAIR = 2;
 /** 가로 3줄 + 대각선 2줄: 각 줄의 [릴, 줄] */
 export const SLOT_LINES: [number, number][][] = [
   [[0, 1], [1, 1], [2, 1]],
@@ -41,9 +41,9 @@ export const PLINKO_ROWS = 12;
 export const PLINKO_3D = { gap: 0.1, rowGap: 0.12, top: 2.22, z: 0.1 };
 export type PlinkoRisk = 'low' | 'mid' | 'high';
 export const PLINKO_PAY: Record<PlinkoRisk, number[]> = {
-  low: [10, 3, 1.6, 1.4, 1.1, 1, 0.5, 1, 1.1, 1.4, 1.6, 3, 10],
-  mid: [33, 11, 4, 2, 1.1, 0.6, 0.3, 0.6, 1.1, 2, 4, 11, 33],
-  high: [170, 24, 8.1, 2, 0.7, 0.2, 0.2, 0.2, 0.7, 2, 8.1, 24, 170],
+  low: [9, 3, 1.5, 1.3, 1.1, 0.9, 0.5, 0.9, 1.1, 1.3, 1.5, 3, 9],
+  mid: [30, 10, 3.8, 1.9, 1, 0.6, 0.3, 0.6, 1, 1.9, 3.8, 10, 30],
+  high: [160, 22, 7.5, 1.9, 0.6, 0.2, 0.2, 0.2, 0.6, 1.9, 7.5, 22, 160],
 };
 
 // ───────── 블랙잭 ─────────
@@ -60,7 +60,7 @@ export interface BlackjackView {
 // ───────── 마인스 (5×5) ─────────
 
 export const MINES_CELLS = 25;
-export const MINES_EDGE = 0.97;
+export const MINES_EDGE = 0.94;
 /** 지뢰 m개에서 k칸을 무사히 열었을 때 배수 */
 export function minesMultiplier(m: number, k: number): number {
   let p = 1;
@@ -100,7 +100,7 @@ export const kenoMultiplier = (picks: number, hits: number) => KENO_PAY[picks]?.
 
 // ───────── 하이로우 ─────────
 
-export const HILO_EDGE = 0.97;
+export const HILO_EDGE = 0.95;
 /** 다음 카드가 '같거나 높을' / '같거나 낮을' 확률 (A=1 ... K=13) */
 export const hiloChance = (rank: number, dir: 'hi' | 'lo') => (dir === 'hi' ? (14 - rank) / 13 : rank / 13);
 export const hiloStep = (rank: number, dir: 'hi' | 'lo') => HILO_EDGE / hiloChance(rank, dir);
@@ -215,9 +215,9 @@ export function crapsSettle(type: CrapsBetType, amount: number, point: number | 
 export const CRASH_RATE = 0.00007;
 export const crashMultiplier = (ms: number) => Math.floor(Math.exp(CRASH_RATE * Math.max(0, ms)) * 100) / 100;
 export const crashTimeFor = (mult: number) => Math.log(mult) / CRASH_RATE;
-/** 1% 확률로 1.00배에서 바로 터진다. 나머지는 하우스 엣지 1% */
+/** 하우스 몫 6%: 6% 확률로 1.00배에서 바로 터진다 */
 export function crashPoint(u: number): number {
-  const v = Math.floor((99 / (1 - u)) ) / 100;
+  const v = Math.floor(94 / (1 - u)) / 100;
   return Math.max(1, Math.min(v, 1000));
 }
 
@@ -287,7 +287,7 @@ export function dragonPayout(side: DragonSide, amount: number, winner: DragonSid
 // ───────── 비디오 포커 (잭스 오어 베터) ─────────
 export type PokerHand = 'royal' | 'sflush' | 'four' | 'full' | 'flush' | 'straight' | 'three' | 'twopair' | 'jacks' | 'none';
 /** 돌려받는 배수 (원금 포함). 8/5 페이테이블(환수율 약 97%) · 로열은 800배 */
-export const VPOKER_PAY: Record<PokerHand, number> = { royal: 800, sflush: 50, four: 25, full: 8, flush: 5, straight: 4, three: 3, twopair: 2, jacks: 1, none: 0 };
+export const VPOKER_PAY: Record<PokerHand, number> = { royal: 800, sflush: 50, four: 25, full: 7, flush: 5, straight: 4, three: 3, twopair: 2, jacks: 1, none: 0 };
 export const VPOKER_NAME: Record<PokerHand, string> = {
   royal: '로열 플러시', sflush: '스트레이트 플러시', four: '포카드', full: '풀하우스', flush: '플러시',
   straight: '스트레이트', three: '트리플', twopair: '투페어', jacks: '잭 이상 원페어', none: '노 페어',
@@ -336,7 +336,7 @@ export const TOWER_CFG: Record<TowerLevel, { cols: number; traps: number; name: 
   mid: { cols: 3, traps: 1, name: '보통' },
   hard: { cols: 3, traps: 2, name: '어려움' },
 };
-export const TOWER_EDGE = 0.97;
+export const TOWER_EDGE = 0.94;
 /** floors층을 오른 뒤의 배수 */
 export function towerMultiplier(level: TowerLevel, floors: number): number {
   if (floors <= 0) return 1;

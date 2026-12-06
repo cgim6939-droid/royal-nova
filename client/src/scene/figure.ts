@@ -19,6 +19,29 @@ const capsule = (r: number, len: number) => geo(`cap${r}_${len}`, () => new THRE
 const sphere = (r: number, w = 20, h = 14) => geo(`sph${r}_${w}`, () => new THREE.SphereGeometry(r, w, h));
 const cyl = (rt: number, rb: number, h: number, s = 20) => geo(`cyl${rt}_${rb}_${h}_${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
 const box = (w: number, h: number, d: number) => geo(`box${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
+/**
+ * 팔·다리 한 마디: 관절(위)에서 아래로 len 만큼, 굵기가 매끈하게 변하는 근육 모양.
+ * 위아래 끝이 둥근 돔이라 관절이 꺾여도 이음매(마디)가 보이지 않는다. 아래 마디의 rTop 을 위 마디의 rBot 과 맞춘다.
+ */
+const limb = (rTop: number, rMid: number, rBot: number, len: number, peak = 0.3) =>
+  geo(`limb${rTop}_${rMid}_${rBot}_${len}_${peak}`, () => {
+    const smooth = (x: number) => x * x * (3 - 2 * x);
+    const radius = (t: number) => (t < peak ? rTop + (rMid - rTop) * smooth(t / peak) : rMid + (rBot - rMid) * smooth((t - peak) / (1 - peak)));
+    const pts: THREE.Vector2[] = [];
+    for (let i = 0; i <= 5; i++) {
+      const a = -Math.PI / 2 + (i / 5) * (Math.PI / 2);
+      pts.push(new THREE.Vector2(Math.max(1e-4, rBot * Math.cos(a)), -len + rBot * Math.sin(a)));
+    }
+    for (let i = 13; i >= 0; i--) {
+      const t = i / 14;
+      pts.push(new THREE.Vector2(radius(t), -len * t));
+    }
+    for (let i = 1; i <= 5; i++) {
+      const a = (i / 5) * (Math.PI / 2);
+      pts.push(new THREE.Vector2(Math.max(1e-4, rTop * Math.cos(a)), rTop * Math.sin(a) * 0.75));
+    }
+    return new THREE.LatheGeometry(pts, 18);
+  });
 const torus = (r: number, t: number, arc = Math.PI * 2) => geo(`tor${r}_${t}_${arc}`, () => new THREE.TorusGeometry(r, t, 8, 24, arc));
 
 type JointName =
@@ -200,14 +223,14 @@ export class Figure {
     const shoulderX = f ? 0.185 : 0.225;
     const chestR = f ? 0.165 : 0.198;
     const waistR = f ? 0.118 : 0.142;
-    const hipX = f ? 0.098 : 0.1;
+    const hipX = f ? 0.094 : 0.096;
     this.root.scale.setScalar(f ? 0.95 : 1);
 
     // 골반
     const hips = this.joint('hips', this.root, 0, HIP_Y, 0);
-    const pelvis = this.mesh(capsule(f ? 0.14 : 0.135, 0.12), bottom, hips, 0, -0.02, 0);
+    const pelvis = this.mesh(capsule(f ? 0.128 : 0.122, 0.1), bottom, hips, 0, -0.01, 0);
     pelvis.rotation.z = Math.PI / 2;
-    pelvis.scale.set(1, 1, 0.74);
+    pelvis.scale.set(1, 0.92, 0.7);
     // 벨트 (재킷이 덮지 않는 옷만)
     if (o.kind === 'casual' || o.kind === 'denim' || o.kind === 'leather') {
       const belt = this.mesh(cyl(waistR + 0.008, waistR + 0.012, 0.03, 28), this.mat('#20160f', { rough: 0.4, coat: 0.5 }), hips, 0, 0.065, 0);
@@ -253,19 +276,21 @@ export class Figure {
       const sh = this.joint(`${side}Shoulder`, spine, s * shoulderX, 0.39, 0);
       sh.rotation.z = s * 0.06;
       this.mesh(sphere(0.06, 16, 12), top, sh, 0, -0.01, 0);
+      // 위팔 → 아래팔이 끊김 없이 이어지도록 굵기를 맞춘다
+      const heavy = o.kind === 'trench' || o.kind === 'suit';
       if (o.longSleeve) {
-        this.mesh(capsule(o.kind === 'trench' || o.kind === 'suit' ? 0.058 : 0.056, 0.19), sleeve, sh, 0, -0.14, 0);
+        this.mesh(limb(heavy ? 0.062 : 0.058, heavy ? 0.057 : 0.054, 0.046, 0.29), sleeve, sh, 0, 0, 0);
       } else {
         this.mesh(cyl(0.064, 0.058, 0.13, 18), top, sh, 0, -0.07, 0);
-        this.mesh(capsule(0.045, 0.17), skin, sh, 0, -0.16, 0);
+        this.mesh(limb(0.046, 0.045, 0.038, 0.29, 0.35), skin, sh, 0, 0, 0);
       }
       const el = this.joint(`${side}Elbow`, sh, 0, -0.29, 0);
-      this.mesh(capsule(o.longSleeve ? 0.05 : 0.042, 0.16), o.longSleeve ? sleeve : skin, el, 0, -0.105, 0);
+      this.mesh(o.longSleeve ? limb(0.046, 0.046, 0.037, 0.235, 0.25) : limb(0.038, 0.04, 0.029, 0.235, 0.25), o.longSleeve ? sleeve : skin, el, 0, 0, 0);
+      if (o.longSleeve) this.mesh(limb(0.03, 0.03, 0.029, 0.03), skin, el, 0, -0.22, 0);
       if (o.kind === 'suit') this.mesh(cyl(0.044, 0.044, 0.026, 16), this.mat(o.suit!.shirt, { rough: 0.6 }), el, 0, -0.215, 0);
       if (o.kind === 'hoodie' || o.kind === 'track' || o.kind === 'varsity') {
         this.mesh(cyl(0.052, 0.046, 0.04, 16), this.mat(o.kind === 'varsity' ? '#6e1c27' : shade(o.top, 0.8), { rough: 0.85 }), el, 0, -0.205, 0);
       }
-      if (o.kind === 'track') this.mesh(box(0.008, 0.36, 0.012), white, sh, s * 0.056, -0.2, 0);
       const hand = this.joint(`${side}Hand`, el, 0, -0.25, 0);
       const palm = this.mesh(sphere(0.042, 16, 12), skin, hand, 0, -0.032, 0);
       palm.scale.set(0.78, 1.15, 0.5);
@@ -282,11 +307,19 @@ export class Figure {
     for (const side of ['l', 'r'] as const) {
       const s = side === 'l' ? -1 : 1;
       const hip = this.joint(`${side}Hip`, hips, s * hipX, -0.06, 0);
-      this.mesh(capsule(f ? 0.078 : 0.08, 0.28), bottom, hip, 0, -0.2, 0);
+      // 허벅지 → 무릎 → 종아리(살짝 볼록) → 발목: 마디 없이 한 줄로 흐르게
+      const slim = o.kind === 'casual' || o.kind === 'denim';
+      this.mesh(limb(f ? 0.084 : 0.085, f ? 0.079 : 0.082, 0.059, 0.43, 0.25), bottom, hip, -s * 0.006, 0, 0);
       const knee = this.joint(`${side}Knee`, hip, 0, -0.43, 0);
-      this.mesh(capsule(o.kind === 'casual' || o.kind === 'denim' ? 0.06 : 0.064, 0.29), bottom, knee, 0, -0.2, 0);
-      if (o.kind === 'track') this.mesh(box(0.008, 0.78, 0.012), white, hip, s * 0.08, -0.4, 0);
-      if (o.suit?.sheen) this.mesh(box(0.008, 0.78, 0.014), this.mat('#1f1f26', { rough: 0.25, coat: 0.8 }), hip, s * 0.08, -0.4, 0);
+      this.mesh(limb(0.059, slim ? 0.057 : 0.061, slim ? 0.04 : 0.046, 0.41, 0.3), bottom, knee, 0, 0, 0);
+      // 트랙 수트 옆줄 · 턱시도 바지 옆선: 다리 모양을 따라가는 얇은 띠
+      if (o.kind === 'track' || o.suit?.sheen) {
+        const stripe = o.kind === 'track' ? white : this.mat('#1f1f26', { rough: 0.25, coat: 0.8 });
+        // 다리가 아래로 갈수록 가늘어지니 띠도 안쪽으로 기울인다 (+z 회전은 아래 끝을 +x 로 보낸다)
+        const up = this.mesh(limb(0.0075, 0.0075, 0.0075, 0.42), stripe, hip, s * 0.078, 0, 0);
+        up.rotation.z = -s * 0.058;
+        this.mesh(limb(0.0075, 0.0075, 0.0075, 0.4), stripe, knee, s * 0.058, 0, 0).rotation.z = -s * 0.03;
+      }
       if (o.kind === 'casual') this.mesh(cyl(0.064, 0.064, 0.035, 18), this.mat(shade(o.bottom, 1.15), { rough: 0.85 }), knee, 0, -0.355, 0);
       const foot = this.joint(`${side}Foot`, knee, 0, -0.41, 0);
       this.shoe(o, foot, white);

@@ -1,6 +1,7 @@
 // 카지노 실내: 흑대리석 바닥, 금장, 원목 패널, 샹들리에, 바, 라운지, 딜러.
 
 import * as THREE from 'three';
+import { softBox } from './soft.ts';
 import {
   BAR, DEALER_GAMES, ENTRANCE, HALL, LOUNGE, SALON, TABLES, dealerSpot, type TableSpot,
 } from '../../../shared/world.ts';
@@ -60,7 +61,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
     add(root, m, x, 0.006, z);
     // 금색 테두리
     for (const s of [-1, 1]) {
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(cw > cd ? cw : 0.06, 0.012, cw > cd ? 0.06 : cd), gold);
+      const edge = new THREE.Mesh(softBox(cw > cd ? cw : 0.06, 0.012, cw > cd ? 0.06 : cd), gold);
       add(root, edge, x + (cw > cd ? 0 : s * cw / 2), 0.006, z + (cw > cd ? s * cd / 2 : 0));
     }
   };
@@ -93,7 +94,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
     upper.userData.noShadow = true;
     root.add(upper);
     for (const [y, h] of [[panelH, 0.08], [0.12, 0.24], [height - 0.3, 0.06]] as const) {
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.05), gold);
+      const trim = new THREE.Mesh(softBox(len, h, 0.05), gold);
       trim.position.set(x, y, z);
       trim.rotation.y = ry;
       trim.translateZ(0.025);
@@ -101,7 +102,7 @@ export function buildInterior(scene: THREE.Scene): Interior {
       root.add(trim);
     }
     // 천장 바로 아래 간접조명 띠
-    const cove = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), glow('#ffb75e', 1.7));
+    const cove = new THREE.Mesh(softBox(len, 0.05, 0.05), glow('#ffb75e', 1.7));
     cove.position.set(x, height - 0.45, z);
     cove.rotation.y = ry;
     cove.translateZ(0.06);
@@ -131,9 +132,9 @@ export function buildInterior(scene: THREE.Scene): Interior {
   // 아치 틀: 기둥 두 개 + 반원 + 이맛돌
   const brass = new THREE.MeshStandardMaterial({ color: '#b8933a', roughness: 0.28, metalness: 1 });
   for (const sx of [dl, dr]) {
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.34, archH, 0.6), new THREE.MeshPhysicalMaterial({ map: marbleTexture(0.5, 2), roughness: 0.15, clearcoat: 1 })), sx, archH / 2, SALON.wallZ);
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.66), brass), sx, archH, SALON.wallZ);
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.66), brass), sx, 0.1, SALON.wallZ);
+    add(root, new THREE.Mesh(softBox(0.34, archH, 0.6), new THREE.MeshPhysicalMaterial({ map: marbleTexture(0.5, 2), roughness: 0.15, clearcoat: 1 })), sx, archH / 2, SALON.wallZ);
+    add(root, new THREE.Mesh(softBox(0.42, 0.12, 0.66), brass), sx, archH, SALON.wallZ);
+    add(root, new THREE.Mesh(softBox(0.42, 0.2, 0.66), brass), sx, 0.1, SALON.wallZ);
   }
   const arch = new THREE.Mesh(new THREE.TorusGeometry(SALON.doorW / 2, 0.07, 10, 48, Math.PI), brass);
   arch.scale.y = 0.28;
@@ -171,12 +172,12 @@ export function buildInterior(scene: THREE.Scene): Interior {
   add(root, ceil, cx, height, cz);
   const beamMat = new THREE.MeshStandardMaterial({ color: '#1a1520', roughness: 0.6 });
   for (let x = minX + 4; x < maxX; x += 4) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, d), beamMat);
+    const b = new THREE.Mesh(softBox(0.25, 0.3, d), beamMat);
     b.userData.noShadow = true;
     add(root, b, x, height - 0.15, cz);
   }
   for (let z = minZ + 4; z < maxZ; z += 4) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, 0.25), beamMat);
+    const b = new THREE.Mesh(softBox(w, 0.3, 0.25), beamMat);
     b.userData.noShadow = true;
     add(root, b, cx, height - 0.15, z);
   }
@@ -410,21 +411,21 @@ function buildBar(root: THREE.Group) {
   root.add(g);
   const wood = new THREE.MeshPhysicalMaterial({ color: '#3a1f12', roughness: 0.35, clearcoat: 1 });
   const top = new THREE.MeshPhysicalMaterial({ map: marbleTexture(1, 4, '#e9e4dc', 'rgba(90,80,70,', '#d9d2c5'), roughness: 0.1, clearcoat: 1 });
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(BAR.w, 1.05, BAR.d), wood), 0, 0.525, 0);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(BAR.w + 0.2, 0.06, BAR.d + 0.1), top), 0.05, 1.08, 0);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, BAR.d), glow('#ffb75e', 3)), BAR.w / 2 + 0.03, 0.15, 0);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, BAR.d), gold), BAR.w / 2 + 0.1, 0.35, 0); // 발 받침
+  add(g, new THREE.Mesh(softBox(BAR.w, 1.05, BAR.d), wood), 0, 0.525, 0);
+  add(g, new THREE.Mesh(softBox(BAR.w + 0.2, 0.06, BAR.d + 0.1), top), 0.05, 1.08, 0);
+  add(g, new THREE.Mesh(softBox(0.03, 0.05, BAR.d), glow('#ffb75e', 3)), BAR.w / 2 + 0.03, 0.15, 0);
+  add(g, new THREE.Mesh(softBox(0.04, 0.04, BAR.d), gold), BAR.w / 2 + 0.1, 0.35, 0); // 발 받침
   // 뒷장: 거울 + 선반 + 병
   const back = new THREE.Group();
   back.position.x = HALL.minX - BAR.x + 0.25;
   g.add(back);
-  add(back, new THREE.Mesh(new THREE.BoxGeometry(0.1, 3, 8), new THREE.MeshStandardMaterial({ color: '#2a2a35', roughness: 0.02, metalness: 1 })), -0.15, 2.2, 0);
+  add(back, new THREE.Mesh(softBox(0.1, 3, 8), new THREE.MeshStandardMaterial({ color: '#2a2a35', roughness: 0.02, metalness: 1 })), -0.15, 2.2, 0);
   const bottleGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.3, 10);
   const neckGeo = new THREE.CylinderGeometry(0.015, 0.03, 0.12, 8);
   const colors = ['#2f8a4e', '#8a2f2f', '#c98b2e', '#e6e6e6', '#3a5fb8', '#6b3a1a'];
   for (const y of [1.2, 1.85, 2.5]) {
-    add(back, new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 7.6), new THREE.MeshPhysicalMaterial({ color: '#dfe8ef', roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false })), 0.05, y, 0);
-    add(back, new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 7.6), glow('#ffcf8a', 2.5)), 0.2, y - 0.03, 0);
+    add(back, new THREE.Mesh(softBox(0.35, 0.04, 7.6), new THREE.MeshPhysicalMaterial({ color: '#dfe8ef', roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false })), 0.05, y, 0);
+    add(back, new THREE.Mesh(softBox(0.02, 0.02, 7.6), glow('#ffcf8a', 2.5)), 0.2, y - 0.03, 0);
     for (let i = 0; i < 18; i++) {
       const c = colors[(i * 7 + Math.floor(y * 3)) % colors.length];
       const mt = bottleMat(c);
@@ -456,11 +457,11 @@ function buildLounge(root: THREE.Group, x: number, z: number, color: string, she
   const velvet = new THREE.MeshPhysicalMaterial({ color, roughness: 0.7, sheen: 1, sheenColor: new THREE.Color(sheen), sheenRoughness: 0.4 });
   // 소파 (벽에 붙음, 안쪽 -x 를 봄)
   const sofa = new THREE.Group();
-  add(sofa, new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 4.2), velvet), 0, 0.3, 0);
-  add(sofa, new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 4.2), velvet), 0.35, 0.65, 0);
-  for (const s of [-1, 1]) add(sofa, new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.25), velvet), 0, 0.4, s * 2.0);
-  for (let i = 0; i < 3; i++) add(sofa, new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 1.25), velvet), -0.05, 0.57, -1.3 + i * 1.3);
-  for (const s of [-1, 1]) add(sofa, new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.05, 0.04), gold), 0, 0.1, s * 2.12);
+  add(sofa, new THREE.Mesh(softBox(0.95, 0.42, 4.2), velvet), 0, 0.3, 0);
+  add(sofa, new THREE.Mesh(softBox(0.3, 0.85, 4.2), velvet), 0.35, 0.65, 0);
+  for (const s of [-1, 1]) add(sofa, new THREE.Mesh(softBox(0.95, 0.62, 0.25), velvet), 0, 0.4, s * 2.0);
+  for (let i = 0; i < 3; i++) add(sofa, new THREE.Mesh(softBox(0.6, 0.12, 1.25), velvet), -0.05, 0.57, -1.3 + i * 1.3);
+  for (const s of [-1, 1]) add(sofa, new THREE.Mesh(softBox(0.96, 0.05, 0.04), gold), 0, 0.1, s * 2.12);
   add(g, sofa, 1.2, 0, 0);
   // 테이블
   add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.05, 40), new THREE.MeshPhysicalMaterial({ color: '#cfe0ea', roughness: 0.03, transparent: true, opacity: 0.35, clearcoat: 1 })), -0.6, 0.45, 0);
@@ -523,14 +524,14 @@ function buildSalonWall(root: THREE.Group) {
   const arts = [paintingTexture(0), paintingTexture(1), paintingTexture(2)];
   for (const [i, x] of [-14, 14, -21].entries()) {
     const w = i === 2 ? 1.6 : 2.4, hgt = i === 2 ? 2 : 1.6;
-    add(root, new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, hgt + 0.2, 0.06), frame), x, 3.2, z);
+    add(root, new THREE.Mesh(softBox(w + 0.2, hgt + 0.2, 0.06), frame), x, 3.2, z);
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, hgt), new THREE.MeshStandardMaterial({ map: arts[i], roughness: 0.8 }));
     pic.userData.noShadow = true;
     add(root, pic, x, 3.2, z + 0.035);
     const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w * 0.6, 12), frame);
     lamp.rotation.z = Math.PI / 2;
     add(root, lamp, x, 3.2 + hgt / 2 + 0.22, z + 0.18);
-    const lit = new THREE.Mesh(new THREE.BoxGeometry(w * 0.56, 0.012, 0.03), glow('#ffd9a0', 1.2));
+    const lit = new THREE.Mesh(softBox(w * 0.56, 0.012, 0.03), glow('#ffd9a0', 1.2));
     add(root, lit, x, 3.2 + hgt / 2 + 0.19, z + 0.2);
   }
 }

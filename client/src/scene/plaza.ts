@@ -1,6 +1,7 @@
 // 광장 디테일: 벤치, 꽃 화단, 돌아가는 황금 칩 조형물, 발레 파킹 슈퍼카, 옆 건물 대형 전광판, 분수 물방울, 볼라드 조명.
 
 import * as THREE from 'three';
+import { softBox } from './soft.ts';
 import { BENCHES, FOUNTAINS, HALL, FACADE_DEPTH, PLANTERS, SCULPTURE, VALET, WORLD } from '../../../shared/world.ts';
 import { glowTexture } from './textures.ts';
 import { glow, gold } from './interior.ts';
@@ -22,15 +23,15 @@ export function buildPlaza(root: THREE.Group) {
   for (const [x, z, rot] of BENCHES) {
     const g = add(root, new THREE.Group(), x, 0, z);
     g.rotation.y = rot;
-    for (let i = 0; i < 4; i++) add(g, new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.11), wood), 0, 0.45, -0.2 + i * 0.13);
+    for (let i = 0; i < 4; i++) add(g, new THREE.Mesh(softBox(1.8, 0.05, 0.11), wood), 0, 0.45, -0.2 + i * 0.13);
     for (let i = 0; i < 3; i++) {
-      const slat = add(g, new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.04), wood), 0, 0.62 + i * 0.13, 0.28 + i * 0.02);
+      const slat = add(g, new THREE.Mesh(softBox(1.8, 0.1, 0.04), wood), 0, 0.62 + i * 0.13, 0.28 + i * 0.02);
       slat.rotation.x = -0.18;
     }
     for (const s of [-1, 1]) {
       // 주철 다리 + 팔걸이
-      add(g, new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.5), darkMetal), s * 0.82, 0.22, 0);
-      add(g, new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.06), darkMetal), s * 0.82, 0.7, 0.3);
+      add(g, new THREE.Mesh(softBox(0.06, 0.45, 0.5), darkMetal), s * 0.82, 0.22, 0);
+      add(g, new THREE.Mesh(softBox(0.06, 0.5, 0.06), darkMetal), s * 0.82, 0.7, 0.3);
       const arm = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 8), gold), s * 0.86, 0.66, 0.02);
       arm.rotation.x = Math.PI / 2;
     }
@@ -41,8 +42,8 @@ export function buildPlaza(root: THREE.Group) {
   const bush = new THREE.MeshStandardMaterial({ color: '#1f4d2a', roughness: 0.85 });
   for (const [x, z] of PLANTERS) {
     const g = add(root, new THREE.Group(), x, 0, z);
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.8), new THREE.MeshPhysicalMaterial({ color: '#111116', roughness: 0.25, clearcoat: 1 })), 0, 0.25, 0);
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.05, 0.86), gold), 0, 0.5, 0);
+    add(g, new THREE.Mesh(softBox(1.5, 0.5, 0.8), new THREE.MeshPhysicalMaterial({ color: '#111116', roughness: 0.25, clearcoat: 1 })), 0, 0.25, 0);
+    add(g, new THREE.Mesh(softBox(1.56, 0.05, 0.86), gold), 0, 0.5, 0);
     for (let i = 0; i < 5; i++) {
       const b = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), bush), -0.56 + i * 0.28, 0.6, (i % 2) * 0.1 - 0.05);
       b.scale.y = 0.75;
@@ -77,7 +78,7 @@ export function buildPlaza(root: THREE.Group) {
     // 가장자리 흰 줄무늬
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const st = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.25, 0.08), new THREE.MeshPhysicalMaterial({ color: '#f6f2e8', roughness: 0.3, clearcoat: 1 }));
+      const st = new THREE.Mesh(softBox(0.22, 0.25, 0.08), new THREE.MeshPhysicalMaterial({ color: '#f6f2e8', roughness: 0.3, clearcoat: 1 }));
       st.position.set(Math.cos(a) * 1.08, Math.sin(a) * 1.08, 0);
       st.rotation.z = a + Math.PI / 2;
       chip.add(st);
@@ -107,8 +108,8 @@ export function buildPlaza(root: THREE.Group) {
     spot.userData.noShadow = true;
     add(root, spot, VALET.x, 0.02, VALET.z);
     const pod = add(root, new THREE.Group(), VALET.podiumX, 0, VALET.podiumZ);
-    add(pod, new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, 0.4), new THREE.MeshPhysicalMaterial({ color: '#16121a', roughness: 0.25, clearcoat: 1 })), 0, 0.5, 0);
-    const top = add(pod, new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.46), gold), 0, 1.02, 0);
+    add(pod, new THREE.Mesh(softBox(0.5, 1.0, 0.4), new THREE.MeshPhysicalMaterial({ color: '#16121a', roughness: 0.25, clearcoat: 1 })), 0, 0.5, 0);
+    const top = add(pod, new THREE.Mesh(softBox(0.56, 0.05, 0.46), gold), 0, 1.02, 0);
     top.rotation.x = 0.2;
     const sign = add(pod, new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.16), new THREE.MeshBasicMaterial({ map: labelTexture('VALET', '#ffd36b'), transparent: true, toneMapped: false })), 0, 0.75, 0.205);
     sign.userData.noShadow = true;
@@ -133,7 +134,7 @@ export function buildPlaza(root: THREE.Group) {
     screen.userData.dynamic = true;
     screen.userData.noShadow = true;
     add(root, screen, s * (WORLD.maxX + 1.9), 14, 24);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.3, 12.6, 8.6), darkMetal);
+    const frame = new THREE.Mesh(softBox(0.3, 12.6, 8.6), darkMetal);
     add(root, frame, s * (WORLD.maxX + 2.06), 14, 24);
     let last = -1;
     const draw = (t: number) => {
@@ -323,11 +324,11 @@ function supercar(color: string): THREE.Group {
   cabGeo.rotateY(Math.PI / 2);
   g.add(new THREE.Mesh(cabGeo, glass));
   // 리어 스포일러
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.04, 0.3), carbon);
+  const wing = new THREE.Mesh(softBox(1.9, 0.04, 0.3), carbon);
   wing.position.set(0, 1.08, 2.0);
   g.add(wing);
   for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.12), carbon);
+    const post = new THREE.Mesh(softBox(0.05, 0.3, 0.12), carbon);
     post.position.set(s * 0.6, 0.92, 2.0);
     g.add(post);
   }
@@ -346,9 +347,9 @@ function supercar(color: string): THREE.Group {
   }
   // 라이트
   for (const s of [-1, 1]) {
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.05, 0.05), glow('#eaf4ff', 5)), s * 0.6, 0.6, -2.3);
-    add(g, new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.05), glow('#ff2030', 4)), s * 0.5, 0.66, 2.3);
+    add(g, new THREE.Mesh(softBox(0.45, 0.05, 0.05), glow('#eaf4ff', 5)), s * 0.6, 0.6, -2.3);
+    add(g, new THREE.Mesh(softBox(0.6, 0.05, 0.05), glow('#ff2030', 4)), s * 0.5, 0.66, 2.3);
   }
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.03, 4.3), glow('#ffb84a', 1.4)), 0, 0.12, 0); // 하부 조명
+  add(g, new THREE.Mesh(softBox(2.0, 0.03, 4.3), glow('#ffb84a', 1.4)), 0, 0.12, 0); // 하부 조명
   return g;
 }
