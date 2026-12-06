@@ -11,6 +11,8 @@ import { preview } from './ui/preview.ts';
 import { Phone } from './ui/phone.ts';
 import { installRipples } from './ui/fx.ts';
 import { setLoading, startLoadingScreen } from './ui/loading.ts';
+import { showroom } from './ui/showroom.ts';
+import { CAR_PAINTS, carOf, paintOf } from '../../shared/cars.ts';
 import { renderGamesStrip, renderRanking, renderTier, setupRanking, startMenuBackground } from './ui/menuDecor.ts';
 
 const TOKEN_KEY = 'casino.session';
@@ -216,6 +218,7 @@ function setupMenu(net: Net, phone: Phone) {
     sessionStorage.setItem(PW_KEY, '');
     net.send({ t: 'lobby:quick' });
   };
+  $('garage-open').onclick = () => phone.setOpen(true, 'garage');
   $('circuit-join').onclick = () => {
     sessionStorage.setItem(PW_KEY, '');
     net.send({ t: 'lobby:circuit' });
@@ -302,12 +305,21 @@ function renderMe() {
   const stage = $('hero-stage');
   // 폰이 열려 있으면 미리보기는 폰의 꾸미기 앱이 쓰는 중
   if (document.getElementById('phone')!.classList.contains('hidden')) preview.mount(stage, account.look);
+  // 노바 서킷 카드: 내 차 쇼룸
+  const car = carOf(account.look.equipped.car);
+  const paintIdx = account.look.paint?.[car.id] ?? 0;
+  showroom.mount($('showroom'), car, paintOf(car, account.look.paint));
+  $('mc-circuit-sub').textContent = `내 차 ${car.name} · 최고 ${Math.round(car.speed * 3.6)}km/h${paintIdx ? ` · ${CAR_PAINTS[paintIdx].name}` : ''}`;
 }
 
 function renderRooms(net: Net) {
   const list = $('room-list');
   $('room-count').textContent = rooms.length ? `${rooms.length}개` : '';
   const people = rooms.reduce((n, r) => n + r.players, 0);
+  const casinoPeople = rooms.filter((r) => r.kind !== 'circuit').reduce((n, r) => n + r.players, 0);
+  const circuitPeople = rooms.filter((r) => r.kind === 'circuit').reduce((n, r) => n + r.players, 0);
+  $('mc-casino-sub').textContent = casinoPeople ? `지금 ${casinoPeople}명이 테이블에 · 17가지 게임` : '17가지 게임 · 친구와 같은 테이블에서';
+  $('showroom').dataset.live = circuitPeople ? `🏁 지금 ${circuitPeople}명 주행 중` : '';
   $('play-sub').textContent = rooms.length ? `지금 ${rooms.length}개 방에서 ${people}명이 놀고 있어요. 바로 합류해요.` : '열린 방이 없으면 새 방을 만들어 바로 시작해요.';
   list.innerHTML = '';
   if (rooms.length === 0) {

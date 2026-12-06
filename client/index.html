@@ -51,10 +51,37 @@
             <b id="play-greet">오늘도 한 판 어때요?</b>
             <span class="hint" id="play-sub">열린 방에 바로 들어가요. 없으면 새 방을 만들어 줘요.</span>
           </div>
-          <div class="menu-actions">
-            <button id="quick-join" class="primary big-btn"><span>▶</span><div><b>바로 플레이</b><small>열린 방에 바로 입장</small></div></button>
-            <button id="open-create" class="big-btn"><span>＋</span><div><b>방 만들기</b><small>친구 초대하고 같이</small></div></button>
-            <button id="circuit-join" class="big-btn circuit-btn"><span>🏎️</span><div><b>노바 서킷</b><small>차 타고 랩 기록 · 친구 레이스</small></div></button>
+        </div>
+
+        <!-- 두 가지 놀이: 카지노 / 노바 서킷 -->
+        <div class="mode-cards">
+          <div class="mode-card casino">
+            <div class="mc-art" aria-hidden="true">
+              <div class="roulette"><div class="roulette-in"></div></div>
+              <i class="mc-chip c1"></i><i class="mc-chip c2"></i><i class="mc-chip c3"></i>
+              <span class="mc-card k1">A♠</span><span class="mc-card k2">K♥</span>
+            </div>
+            <div class="mc-body">
+              <small>ROYAL CASINO</small>
+              <b>카지노</b>
+              <span class="mc-sub" id="mc-casino-sub">17가지 게임 · 친구와 같은 테이블에서</span>
+              <div class="mc-actions">
+                <button id="quick-join" class="primary"><span>▶</span> 바로 플레이</button>
+                <button id="open-create" class="ghost">＋ 방 만들기</button>
+              </div>
+            </div>
+          </div>
+          <div class="mode-card circuit">
+            <div class="mc-art" id="showroom"><div class="mc-lines" aria-hidden="true"></div></div>
+            <div class="mc-body">
+              <small>NOVA CIRCUIT</small>
+              <b>노바 서킷</b>
+              <span class="mc-sub" id="mc-circuit-sub">차 타고 랩 기록 · 친구 레이스</span>
+              <div class="mc-actions">
+                <button id="circuit-join" class="race"><span>🏁</span> 서킷 입장</button>
+                <button id="garage-open" class="ghost">🚗 차고</button>
+              </div>
+            </div>
           </div>
         </div>
 

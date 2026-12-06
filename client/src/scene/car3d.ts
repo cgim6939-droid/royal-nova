@@ -51,7 +51,34 @@ const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.35, 
 const TAIL_ON = new THREE.Color(1.1, 0.05, 0.08);
 const TAIL_BRAKE = new THREE.Color(3.2, 0.15, 0.2);
 const well = new THREE.MeshStandardMaterial({ color: '#060607', roughness: 0.95 });
+const wellBack = new THREE.MeshStandardMaterial({ color: '#060607', roughness: 0.95, side: THREE.BackSide });
 const vent = new THREE.MeshStandardMaterial({ color: '#08080a', roughness: 0.6, metalness: 0.3 });
+
+/** 번호판: 노란 바탕에 NOVA (모든 차가 같이 쓴다) */
+let plate: THREE.Material | null = null;
+function plateMat() {
+  if (plate) return plate;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#f2f2ee';
+  x.fillRect(0, 0, 256, 64);
+  x.strokeStyle = '#1a1a1a';
+  x.lineWidth = 4;
+  x.strokeRect(3, 3, 250, 58);
+  x.fillStyle = '#1b2a6b';
+  x.fillRect(6, 6, 30, 52);
+  x.fillStyle = '#1a1a1a';
+  x.font = 'bold 40px sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText('NOVA 777', 146, 34);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  plate = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 });
+  return plate;
+}
 
 /** 라이트 빛 번짐: 둥근 그라디언트 스프라이트 (모든 차가 같이 쓴다) */
 let glowTex: THREE.Texture | null = null;
@@ -298,6 +325,7 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
       f.position.set(x * d.W, clear + 0.06, L2 + 0.2);
       f.visible = false;
       f.userData.noShadow = true;
+      f.userData.noDeform = true;
       g.add(f);
       flames.push(f);
     }
@@ -357,6 +385,49 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
     under.userData.noShadow = true;
     g.add(under);
   }
+  // ── 번호판 (앞·뒤) ──
+  for (const front of [true, false]) {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.12), plateMat());
+    plate.position.set(0, clear + (front ? hood * 0.16 : bodyH * 0.3), front ? -L2 - 0.15 : L2 + 0.15);
+    if (front) plate.rotation.y = Math.PI;
+    plate.userData.noShadow = true;
+    g.add(plate);
+  }
+  // ── 슈퍼·하이퍼: 앞 LED 바 (헤드램프를 잇는 얇은 빛) ──
+  if (def.body === 'super' || def.body === 'hyper') {
+    const bar = new THREE.Mesh(softBox(d.W * 0.5, 0.018, 0.03), headMat);
+    bar.position.set(0, clear + hood * 0.66, -L2 - 0.115);
+    g.add(bar);
+  }
+
+  // ── 몸체 다듬기: 앞은 좁고, 뒷바퀴 위는 불룩하고, 위로 갈수록 안쪽으로 (바퀴 빼고 전부 같은 모양으로) ──
+  const wz0 = d.L * 0.33;
+  const shapeX = (y: number, z: number) => {
+    const yb = Math.min(2, Math.max(0, (y - clear) / bodyH));
+    const zf = Math.min(1, Math.max(0, -z / L2));
+    const zr = Math.min(1, Math.max(0, z / L2));
+    let k = 1 - 0.055 * yb * yb; // 위로 갈수록 좁게 (텀블홈)
+    k *= 1 - 0.07 * zf * zf; // 코는 좁게
+    k *= 1 - 0.04 * zr * zr * zr;
+    const band = Math.exp(-(((yb - 0.45) / 0.38) ** 2));
+    k *= 1 + (low ? 0.05 : 0.03) * Math.exp(-(((z - wz0) / 0.6) ** 2)) * band; // 뒷바퀴 위 근육
+    k *= 1 + 0.022 * Math.exp(-(((z + wz0) / 0.55) ** 2)) * band;
+    return k;
+  };
+  for (const o of [...g.children]) {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || mesh.userData.noDeform) continue;
+    mesh.updateMatrix();
+    const geo = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * shapeX(pos.getY(i), pos.getZ(i)));
+    geo.computeVertexNormals();
+    mesh.geometry = geo;
+    mesh.position.set(0, 0, 0);
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.set(1, 1, 1);
+  }
+
   // ── 바퀴 ──
   const wx = d.W / 2 - 0.08, wz = d.L * 0.33;
   const spins: THREE.Group[] = [];
@@ -367,22 +438,41 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
     g.add(root);
     // 바퀴 뒤 검은 휠하우스: 바퀴가 몸체 안으로 들어가 보이게
     const R = d.wheel + 0.07;
+    // 몸체 윗면보다 높은 곳은 잘라 낸다 (위에서 봤을 때 판이 튀어나오지 않게)
+    const top = clear + bodyH * (sz < 0 ? hood / bodyH : 1) - d.wheel - 0.03;
     const wh = new THREE.Shape();
     wh.moveTo(-R, clear - d.wheel - 0.01);
-    wh.lineTo(-R, 0);
-    wh.absarc(0, 0, R, Math.PI, 0, true);
+    for (let k = 0; k <= 24; k++) {
+      const a = Math.PI - (k / 24) * Math.PI;
+      wh.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+    }
     wh.lineTo(R, clear - d.wheel - 0.01);
     wh.closePath();
     const wm = new THREE.Mesh(new THREE.ShapeGeometry(wh, 16), well);
     wm.rotation.y = sx * Math.PI / 2;
-    wm.position.set(sx * (d.W / 2 + 0.004), d.wheel, sz * wz);
+    const side = (d.W / 2) * shapeX(d.wheel, sz * wz);
+    wm.position.set(sx * (side + 0.004), d.wheel, sz * wz);
     wm.userData.noShadow = true;
     g.add(wm);
     // 펜더 테두리 (얇은 몸체색 띠)
     const lipR = new THREE.Mesh(new THREE.TorusGeometry(R + 0.01, 0.03, 6, 20, Math.PI), st.carbonRoof ? carbon : paint);
     lipR.rotation.y = Math.PI / 2;
-    lipR.position.set(sx * (d.W / 2 + 0.015), d.wheel, sz * wz);
+    lipR.position.set(sx * (side + 0.015), d.wheel, sz * wz);
     g.add(lipR);
+    // 바퀴가 몸체 위로 솟으면 몸체색 펜더가 위를 덮는다 (근육질 휠 아치)
+    if (top < R) {
+      const inner = wx - 0.17, outer = side + 0.03;
+      const len = outer - inner;
+      const shell = new THREE.CylinderGeometry(R + 0.02, R + 0.02, len, 24, 1, true, 0, Math.PI);
+      shell.rotateZ(Math.PI / 2);
+      const f = new THREE.Mesh(shell, paint);
+      f.position.set(sx * (inner + len / 2), d.wheel, sz * wz);
+      g.add(f);
+      const inside = new THREE.Mesh(shell, wellBack);
+      inside.position.copy(f.position);
+      inside.scale.setScalar(0.985);
+      g.add(inside);
+    }
     spins.push(spin);
     if (sz < 0) steer.push(root);
   }
