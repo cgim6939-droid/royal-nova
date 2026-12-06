@@ -175,8 +175,18 @@ test('노바 서킷 랩: 차 성능으로 불가능한 기록은 버리고, 개�
   const c = await new Client().open();
   c.send({ t: 'auth:register', username: 'racer', password: 'pw1234', nickname: '레이서' });
   await c.next('auth:ok');
-  c.send({ t: 'lobby:create', options: { name: '서킷', maxPlayers: 4, password: '' } });
-  await c.next('welcome');
+  // 도박장에서는 랩도 레이스도 안 된다
+  c.send({ t: 'lobby:create', options: { name: '도박장', maxPlayers: 4, password: '' } });
+  assert.equal((await c.next('welcome')).room.kind, 'casino');
+  c.send({ t: 'lap', ms: 20_000 });
+  c.send({ t: 'race:open', fee: 0 });
+  assert.match((await c.next('error')).message, /노바 서킷/);
+  c.send({ t: 'room:leave' });
+  await c.next('room:left');
+  c.send({ t: 'lobby:circuit' });
+  const w = await c.next('welcome');
+  assert.equal(w.room.kind, 'circuit');
+  assert.ok(w.players[0].x > 40, '서킷 주차장에서 시작');
   // 렌터카(13m/s)로 1초 랩은 불가능 → 무시
   c.send({ t: 'lap', ms: 1000 });
   c.send({ t: 'lap', ms: 20_000 });
@@ -185,8 +195,10 @@ test('노바 서킷 랩: 차 성능으로 불가능한 기록은 버리고, 개�
   assert.equal(first.record, true);
   assert.equal(first.best, 20_000);
   assert.equal(first.top[0].nickname, '레이서');
-  await c.next('system'); // 입장 알림
-  assert.match((await c.next('system')).text, /개인 최고 20\.00초/);
+  // 입장 알림들 다음에 기록 알림
+  let sys = await c.next('system');
+  while (/들어왔어요/.test(sys.text)) sys = await c.next('system');
+  assert.match(sys.text, /개인 최고 20\.00초/);
   c.send({ t: 'lap', ms: 25_000 });
   const slower = await c.next('laps');
   assert.equal(slower.record, false);

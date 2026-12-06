@@ -48,7 +48,31 @@ const trim = new THREE.MeshStandardMaterial({ color: '#0d0d10', roughness: 0.45,
 const carbon = new THREE.MeshPhysicalMaterial({ color: '#16161a', roughness: 0.35, metalness: 0.4, clearcoat: 1 });
 const disc = new THREE.MeshStandardMaterial({ color: '#7d8088', roughness: 0.4, metalness: 0.9 });
 const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.35, 2.1), toneMapped: false });
-const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.12, 0.18), toneMapped: false });
+const TAIL_ON = new THREE.Color(1.1, 0.05, 0.08);
+const TAIL_BRAKE = new THREE.Color(3.2, 0.15, 0.2);
+const well = new THREE.MeshStandardMaterial({ color: '#060607', roughness: 0.95 });
+const vent = new THREE.MeshStandardMaterial({ color: '#08080a', roughness: 0.6, metalness: 0.3 });
+
+/** 라이트 빛 번짐: 둥근 그라디언트 스프라이트 (모든 차가 같이 쓴다) */
+let glowTex: THREE.Texture | null = null;
+function glow(color: string, size: number): THREE.Sprite {
+  if (!glowTex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d')!;
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.25, 'rgba(255,255,255,.45)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 64, 64);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
+  sp.scale.setScalar(size);
+  sp.userData.noShadow = true;
+  return sp;
+}
 const caliperMats = new Map<string, THREE.Material>();
 const caliperMat = (c: string) => {
   let m = caliperMats.get(c);
@@ -151,6 +175,9 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
   const low = def.body === 'super' || def.body === 'hyper' || def.body === 'sport';
   const hood = bodyH * (low ? 0.64 : 0.88);
   const L2 = d.L / 2;
+  // 테일라이트는 차마다 따로 (브레이크 밟으면 밝아진다)
+  const tailMat = new THREE.MeshBasicMaterial({ color: TAIL_ON.clone(), toneMapped: false });
+  g.userData.tail = tailMat;
 
   // ── 몸체 ──
   const body = new THREE.Mesh(bodyGeo(d, bodyH, hood, d.W), paint);
@@ -236,6 +263,18 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
       g.add(t);
     }
   }
+  // 빛 번짐
+  const tailGlows: THREE.Sprite[] = [];
+  for (const sx of [-1, 1]) {
+    const hg = glow('#fff2d0', low ? 0.55 : 0.7);
+    hg.position.set(sx * d.W * 0.31, clear + hood * 0.58, -L2 - 0.18);
+    const tg = glow('#ff2a3a', 0.45);
+    tg.position.set(sx * d.W * 0.31, clear + bodyH * 0.64, L2 + 0.17);
+    tg.material.opacity = 0.25;
+    g.add(hg, tg);
+    tailGlows.push(tg);
+  }
+  g.userData.tailGlows = tailGlows;
   // 그릴
   const grille = new THREE.Mesh(softBox(d.W * (low ? 0.6 : 0.42), bodyH * (low ? 0.18 : 0.3), 0.05), trim);
   grille.position.set(0, clear + hood * 0.24, -L2 - 0.12);
@@ -247,6 +286,45 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
     p.rotation.x = Math.PI / 2;
     p.position.set(x * d.W, clear + 0.06, L2 + 0.1);
     g.add(p);
+  }
+  // 가속할 때 머플러 불꽃 (스포츠카 이상)
+  if (low) {
+    const flames: THREE.Mesh[] = [];
+    const fm = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.75, 0.15), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    for (const x of pipes) {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 10, 1, true), fm);
+      f.geometry.translate(0, 0.2, 0); // 굵은 쪽이 머플러, 뾰족한 끝이 뒤로
+      f.rotation.x = Math.PI / 2;
+      f.position.set(x * d.W, clear + 0.06, L2 + 0.2);
+      f.visible = false;
+      f.userData.noShadow = true;
+      g.add(f);
+      flames.push(f);
+    }
+    g.userData.flames = flames;
+  }
+  // 옆 에어 인테이크 (문 뒤) + 보닛 벤트
+  if (low) {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0);
+    sh.lineTo(0.8, 0.02);
+    sh.lineTo(0.66, bodyH * 0.55);
+    sh.lineTo(0.12, bodyH * 0.42);
+    sh.closePath();
+    const ig = new THREE.ShapeGeometry(sh);
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(ig, vent);
+      m.rotation.y = sx * Math.PI / 2;
+      m.position.set(sx * (d.W / 2 + 0.006), clear + bodyH * 0.22, d.L * d.cabin[1] + (sx > 0 ? 0.8 : 0) - 0.25);
+      m.userData.noShadow = true;
+      g.add(m);
+    }
+    for (const sx of [-1, 1]) {
+      const v = new THREE.Mesh(softBox(0.22, 0.02, 0.5), vent);
+      v.position.set(sx * 0.28, clear + hood * 0.95 + 0.01, -L2 + 0.95);
+      v.rotation.x = 0.1;
+      g.add(v);
+    }
   }
 
   // ── 스포일러 ──
@@ -287,6 +365,24 @@ export function carModel(def: CarDef, color = def.color): THREE.Group {
     const { root, spin } = wheel(d.wheel, sx, st);
     root.position.set(sx * wx, d.wheel, sz * wz);
     g.add(root);
+    // 바퀴 뒤 검은 휠하우스: 바퀴가 몸체 안으로 들어가 보이게
+    const R = d.wheel + 0.07;
+    const wh = new THREE.Shape();
+    wh.moveTo(-R, clear - d.wheel - 0.01);
+    wh.lineTo(-R, 0);
+    wh.absarc(0, 0, R, Math.PI, 0, true);
+    wh.lineTo(R, clear - d.wheel - 0.01);
+    wh.closePath();
+    const wm = new THREE.Mesh(new THREE.ShapeGeometry(wh, 16), well);
+    wm.rotation.y = sx * Math.PI / 2;
+    wm.position.set(sx * (d.W / 2 + 0.004), d.wheel, sz * wz);
+    wm.userData.noShadow = true;
+    g.add(wm);
+    // 펜더 테두리 (얇은 몸체색 띠)
+    const lipR = new THREE.Mesh(new THREE.TorusGeometry(R + 0.01, 0.03, 6, 20, Math.PI), st.carbonRoof ? carbon : paint);
+    lipR.rotation.y = Math.PI / 2;
+    lipR.position.set(sx * (d.W / 2 + 0.015), d.wheel, sz * wz);
+    g.add(lipR);
     spins.push(spin);
     if (sz < 0) steer.push(root);
   }
@@ -308,4 +404,22 @@ export function animateCar(car: THREE.Object3D, dt: number, speed: number, steer
   for (const s of spins) s.rotation.x -= (speed * dt) / r;
   const want = THREE.MathUtils.clamp(steer * 0.45, -0.45, 0.45);
   for (const s of car.userData.steer as THREE.Group[]) s.rotation.y += (want - s.rotation.y) * Math.min(1, dt * 10);
+  // 속도 변화로 브레이크·가속을 알아낸다 (남의 차도 똑같이)
+  const prev = (car.userData.prevSpeed as number | undefined) ?? speed;
+  const acc = dt > 0 ? (speed - prev) / dt : 0;
+  car.userData.prevSpeed = speed;
+  const a = ((car.userData.acc as number | undefined) ?? 0) * 0.85 + acc * 0.15;
+  car.userData.acc = a;
+  const braking = a < -2.5 && speed > 0.5;
+  const tail = car.userData.tail as THREE.MeshBasicMaterial | undefined;
+  if (tail) tail.color.copy(braking ? TAIL_BRAKE : TAIL_ON);
+  for (const tg of (car.userData.tailGlows as THREE.Sprite[] | undefined) ?? []) tg.material.opacity = braking ? 0.85 : 0.25;
+  const flames = car.userData.flames as THREE.Mesh[] | undefined;
+  if (flames) {
+    const on = a > 3 && speed > 2;
+    for (const f of flames) {
+      f.visible = on && Math.random() > 0.25;
+      f.scale.set(1, 0.6 + Math.random() * 0.8, 1);
+    }
+  }
 }

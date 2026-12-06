@@ -108,7 +108,10 @@ export function tierOf(chips: number) {
 }
 
 /** 로비 방 목록에 보이는 정보 (비밀번호는 절대 보내지 않음) */
+/** casino: 도박장(게임만), circuit: 노바 서킷(차·레이스만) */
+export type RoomKind = 'casino' | 'circuit';
 export interface RoomSummary {
+  kind: RoomKind;
   code: string;
   name: string;
   host: string;
@@ -144,8 +147,10 @@ export type ClientMsg =
   // 로비
   | { t: 'lobby:create'; options: CreateRoomOptions }
   /** rejoin: 끊겼다가 다시 들어올 때. 서버 재시작으로 방이 없어졌으면 같은 코드로 다시 만든다 */
-  | { t: 'lobby:join'; code: string; password?: string; rejoin?: { name: string; maxPlayers: number } }
+  | { t: 'lobby:join'; code: string; password?: string; rejoin?: { name: string; maxPlayers: number; kind?: RoomKind } }
   | { t: 'lobby:quick' }
+  /** 메뉴의 노바 서킷: 열린 서킷 방에 들어가거나 새로 연다 */
+  | { t: 'lobby:circuit' }
   | { t: 'lobby:ranking' }
   // 프로필·경제 (로비와 방 어디서나)
   | { t: 'profile:appearance'; appearance: Appearance }

@@ -83,7 +83,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'island', name: '개인 섬', slot: 'trophy', price: 30_000_000, emoji: '🏝️', desc: '지도에 내 이름', rarity: l },
   { id: 'collector', name: '수집왕 배지', slot: 'trophy', price: 0, emoji: '📜', desc: '랜덤 박스 도감을 다 채웠다', rarity: l, hidden: true },
   { id: 'season_champ', name: '시즌 챔피언 메달', slot: 'trophy', price: 0, emoji: '🥇', desc: '주간 시즌 1위', rarity: l, hidden: true },
-  // 차 (장착하면 밖에서 C 키로 탄다. 성능은 shared/cars.ts)
+  // 차 (장착하면 노바 서킷 방에서 탄다. 성능은 shared/cars.ts)
   { id: 'car_sedan', name: '패밀리 세단', slot: 'car', price: 12_000, emoji: '🚗', desc: '최고 61km/h · 크롬 휠, 무난하다', rarity: c },
   { id: 'car_suv', name: '블랙 SUV', slot: 'car', price: 40_000, emoji: '🚙', desc: '최고 68km/h · 루프랙, 빨간 캘리퍼', rarity: c },
   { id: 'car_sport', name: '레드 스포츠카', slot: 'car', price: 150_000, emoji: '🏎️', desc: '최고 86km/h · 레이싱 줄무늬, 쿼드 머플러', rarity: r },

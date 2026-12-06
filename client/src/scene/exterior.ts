@@ -54,8 +54,7 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   const hedgeMat = new THREE.MeshStandardMaterial({ color: '#17361f', roughness: 0.9 });
   const hedge = (x: number, z0: number, z1: number) => add(root, new THREE.Mesh(softBox(1.2, 1.2, z1 - z0), hedgeMat), x, 0.6, (z0 + z1) / 2);
   hedge(WORLD.minX - 0.6, front - 0.5, WORLD.maxZ + 0.5);
-  hedge(WORLD.maxX + 0.6, front - 0.5, CIRCUIT_GATE.z0);
-  hedge(WORLD.maxX + 0.6, CIRCUIT_GATE.z1, WORLD.maxZ + 0.5);
+  hedge(WORLD.maxX + 0.6, front - 0.5, WORLD.maxZ + 0.5);
 
   // ── 건물 몸체 ──
   const bodyMat = new THREE.MeshStandardMaterial({ color: '#121018', roughness: 0.5, metalness: 0.4 });

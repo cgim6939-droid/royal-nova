@@ -223,7 +223,11 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   hud.onPrompt = () => (nearest ? enterTable(nearest) : canDriveHere() && toggleDrive());
 
   // ───────── 자동차 ─────────
-  // 밖(광장·노바 서킷)에서 C 키로 타고 내린다. 광장은 사람이 다니니 천천히, 서킷 트랙 밖 잔디는 느리게.
+  // 차는 메뉴의 노바 서킷 방에서만 탄다 (도박장 방은 도박만). 서킷 트랙 밖 잔디는 느리게.
+  const circuitMode = welcome.room.kind === 'circuit';
+  $('help').textContent = circuitMode
+    ? 'W·S 가속/브레이크 · A·D 핸들 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
+    : 'WASD 이동 · Shift 달리기 · 드래그 시점 · 휠 확대 · E 게임 · P 폰 · I 가방 · M 미션 · H 도움말';
   let driving = false;
   let carSpeed = 0;
   /** 레이스에서 다 돈 바퀴 수 */
@@ -232,13 +236,13 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const ghost = new Ghost(world.scene);
   const myCar = () => carOf(profile.account?.look.equipped.car).id;
   const plazaZ = HALL_BOX.maxZ + FACADE_DEPTH + 1.2;
-  const canDriveHere = () => !atTable && (me.info.z > plazaZ || me.info.x > CIRCUIT_ZONE.minX);
+  const canDriveHere = () => circuitMode && !atTable;
   const driveHud = document.createElement('div');
   driveHud.className = 'drive-hud hidden';
   document.body.appendChild(driveHud);
   const toggleDrive = (on = !driving) => {
     if (!on && race.locked) return; // 카운트다운 중에는 못 내린다
-    if (on && !canDriveHere()) return hud.toast('차는 밖(광장·노바 서킷)에서만 탈 수 있어요', 'bad');
+    if (on && !canDriveHere()) return hud.toast('차는 메뉴의 🏎️ 노바 서킷에서 탈 수 있어요', 'bad');
     driving = on;
     carSpeed = 0;
     lap.start = 0;
@@ -257,7 +261,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || e.repeat || hud.typing) return;
     if (e.code === 'KeyC') toggleDrive();
   });
-  net.send({ t: 'lap:top' }); // 서킷 기록판 채우기
+  if (circuitMode) net.send({ t: 'lap:top' }); // 서킷 기록판 채우기
   if (isMobile) $('help').classList.add('hidden');
 
   // ───────── 폰 · 가방 · 꾸미기 ─────────
@@ -497,6 +501,12 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 테스트·디버그용: 콘솔에서 내 위치 확인
   (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code };
 
+  // 서킷 방은 주차장에서 차에 탄 채로 시작한다
+  if (circuitMode) {
+    rig.yaw = facing;
+    toggleDrive(true);
+  }
+
   world.renderer.setAnimationLoop((now) => {
     timer.update(now);
     const rawDt = timer.getDelta();
@@ -620,7 +630,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
     }
 
-    race.setNear(me.info.x > CIRCUIT_ZONE.minX && !atTable);
+    race.setNear(circuitMode && !atTable);
     race.update();
     rig.update(dt, me.avatar.root.position);
     world.update(dt, [...players.values()].map((p) => p.avatar.root.position));

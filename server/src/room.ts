@@ -4,7 +4,8 @@ import type { WebSocket } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DUEL_MIN, DUEL_TIMEOUT_MS, duelPot } from '../../shared/extras.ts';
 import { SPAWN, WORLD } from '../../shared/world.ts';
-import { CIRCUIT_ZONE, carOf } from '../../shared/cars.ts';
+import { CIRCUIT_ZONE, PARKING, carOf } from '../../shared/cars.ts';
+import type { RoomKind } from '../../shared/protocol.ts';
 import { Race } from './race.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
@@ -106,6 +107,7 @@ export class Room implements GameHost {
   }
 
   readonly race: Race;
+  kind: RoomKind = 'casino';
   /** 레이스가 끝났을 때 참가자마다 (전적·시즌 점수·업적) */
   onRace: (accountId: number, prize: number, fee: number, place: number, ms: number) => void = () => {};
   /** 지금 이 방에 있는 사람들의 계정 id */
@@ -158,7 +160,7 @@ export class Room implements GameHost {
   }
 
   summary(): RoomSummary {
-    return { code: this.code, name: this.name, host: this.host, players: this.size, maxPlayers: this.maxPlayers, locked: !!this.password };
+    return { kind: this.kind, code: this.code, name: this.name, host: this.host, players: this.size, maxPlayers: this.maxPlayers, locked: !!this.password };
   }
 
   /** 비밀번호가 맞는지 (공개 방이면 항상 true) */
@@ -200,9 +202,11 @@ export class Room implements GameHost {
         nickname,
         chips: 0,
         color: '',
-        x: SPAWN.x + (Math.random() - 0.5) * 3,
-        z: SPAWN.z + (Math.random() - 0.5) * 2,
-        rotY: 0, // 홀 안쪽(-z)을 보고 시작
+        // 도박장은 입구 앞, 서킷은 주차장에서 (트랙 쪽 동쪽을 보고) 시작
+        // 서킷은 차끼리 겹치지 않게 칸을 나눠 세운다
+        x: this.kind === 'circuit' ? PARKING.x + (used.size % 4) * 3.2 - 1 : SPAWN.x + (Math.random() - 0.5) * 3,
+        z: this.kind === 'circuit' ? PARKING.z - 4 - Math.floor(used.size / 4) * 5.5 : SPAWN.z + (Math.random() - 0.5) * 2,
+        rotY: this.kind === 'circuit' ? -Math.PI / 2 : 0,
         ws: null,
         lastChat: 0,
         look,
@@ -259,8 +263,14 @@ export class Room implements GameHost {
     switch (msg.t) {
       case 'move': {
         if (![msg.x, msg.z, msg.rotY].every(Number.isFinite)) return;
-        m.x = clamp(msg.x, WORLD.minX, CIRCUIT_ZONE.maxX);
-        m.z = clamp(msg.z, Math.min(WORLD.minZ, CIRCUIT_ZONE.minZ), WORLD.maxZ);
+        // 도박장 사람은 서킷에, 서킷 사람은 도박장에 갈 수 없다
+        if (this.kind === 'circuit') {
+          m.x = clamp(msg.x, CIRCUIT_ZONE.minX, CIRCUIT_ZONE.maxX);
+          m.z = clamp(msg.z, CIRCUIT_ZONE.minZ, CIRCUIT_ZONE.maxZ);
+        } else {
+          m.x = clamp(msg.x, WORLD.minX, CIRCUIT_ZONE.minX);
+          m.z = clamp(msg.z, WORLD.minZ, WORLD.maxZ);
+        }
         m.rotY = msg.rotY;
         m.drive = !!msg.drive;
         this.broadcast({ t: 'moved', id, x: m.x, z: m.z, rotY: m.rotY, moving: !!msg.moving, drive: m.drive }, id);
@@ -281,6 +291,7 @@ export class Room implements GameHost {
         return;
       }
       case 'race:open':
+        if (this.kind !== 'circuit') return void fail('레이스는 메뉴의 노바 서킷에서 열 수 있어요');
         fail(this.race.open(id, Number(msg.fee)));
         return;
       case 'race:join':

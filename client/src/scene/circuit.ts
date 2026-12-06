@@ -177,6 +177,8 @@ export function buildCircuit(scene: THREE.Scene): Circuit {
   const parked = [RENTAL, CARS.car_sport];
   parked.forEach((def, i) => {
     const c = carModel(def);
+    // 세워 둔 차: 숨긴 불꽃도 합쳐지면(bakeStatic) 보이니 아예 뺀다
+    for (const f of (c.userData.flames as THREE.Object3D[] | undefined) ?? []) f.removeFromParent();
     c.rotation.y = Math.PI;
     add(root, c, PARKING.x - 4.5 + i * 6, 0, PARKING.z + 1);
   });
@@ -184,7 +186,7 @@ export function buildCircuit(scene: THREE.Scene): Circuit {
   ps.rotation.y = -Math.PI / 2;
   ps.userData.noShadow = true;
   add(root, ps, minX + 0.7, 3.2, (CIRCUIT_GATE.z0 + CIRCUIT_GATE.z1) / 2);
-  const arrow = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.3), new THREE.MeshBasicMaterial({ map: neonText('🏁 노바 서킷 →', '#ffcf3a', { h: 180 }), transparent: true, toneMapped: false, depthWrite: false }));
+  const arrow = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.3), new THREE.MeshBasicMaterial({ map: neonText('🏁 노바 서킷 · 메뉴에서 입장', '#ffcf3a', { h: 180 }), transparent: true, toneMapped: false, depthWrite: false }));
   arrow.rotation.y = -Math.PI / 2;
   arrow.userData.noShadow = true;
   add(root, arrow, minX - 0.75, 3.2, (CIRCUIT_GATE.z0 + CIRCUIT_GATE.z1) / 2);

@@ -622,7 +622,7 @@ export class Phone {
     this.screen.innerHTML = `
       ${this.header('🚗 차고', '차를 고르고 칠하고, 레이스 전적을 봐요')}
       <div class="g-sec"><h4>내 차</h4><div class="g-cars">${cars}</div>
-        <p class="hint">새 차는 상점의 '차' 칸에서 사요. 밖에서 C 키로 타요.</p></div>
+        <p class="hint">새 차는 상점의 '차' 칸에서 사요. 메뉴의 🏎️ 노바 서킷에서 타요.</p></div>
       <div class="g-sec"><h4>🎨 ${esc(cur.name)} 칠하기 <small>${CAR_PAINTS[sel].name}</small></h4>
         <div class="g-paints">${swatches}</div>
         <p class="hint">한 번 칠할 때 ${fmt(PAINT_COST)}칩 · 출고 색으로 돌리기는 무료 · 친구들에게도 보여요</p></div>

@@ -7,7 +7,7 @@ import { backupStatus } from './backup.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { MAX_PLAYERS, type AccountInfo, type ClientMsg, type RaceStatRow, type ServerMsg } from '../../shared/protocol.ts';
+import { MAX_PLAYERS, type AccountInfo, type ClientMsg, type RaceStatRow, type RoomKind, type ServerMsg } from '../../shared/protocol.ts';
 import { INCOME_TICK_MS, incomePerTick } from '../../shared/economy.ts';
 import { SLOTS } from '../../shared/items.ts';
 import { AccountStore, type Account } from './db.ts';
@@ -197,7 +197,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     }
   }
 
-  function createRoom(c: Conn, name: string, maxPlayers: number, password: string, code?: string): Room {
+  function createRoom(c: Conn, name: string, maxPlayers: number, password: string, code?: string, kind: RoomKind = 'casino'): Room {
     const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store, (accountId, kind, game, amount) => {
       if (kind === 'bet') {
         progress.onBet(accountId, game, amount);
@@ -207,6 +207,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         extras.onWin(accountId, game, amount);
       }
     });
+    room.kind = kind;
     room.onDuel = (w, l, amount, pot) => extras.onDuel(w, l, amount, pot);
     room.onRace = (id, prize, fee, place, ms) => {
       store.addRaceResult(id, place, ms);
@@ -357,6 +358,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         sendLaps(c);
         return;
       case 'lap': {
+        if (c.room?.kind !== 'circuit') return; // 랩은 서킷 방에서만
         const id = c.account.id;
         const ms = Math.floor(Number(msg.ms));
         const car = carOf(store.profile(id).look.equipped.car);
@@ -420,7 +422,8 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
           const name = String(msg.rejoin.name ?? '').trim().slice(0, 20) || `${c.account.nickname}의 카지노`;
           const max = Math.round(Number(msg.rejoin.maxPlayers));
           const maxPlayers = Number.isFinite(max) ? Math.min(MAX_PLAYERS, Math.max(2, max)) : MAX_PLAYERS;
-          return enterRoom(c, createRoom(c, name, maxPlayers, String(msg.password ?? '').slice(0, 20), code));
+          const kind: RoomKind = msg.rejoin.kind === 'circuit' ? 'circuit' : 'casino';
+          return enterRoom(c, createRoom(c, name, maxPlayers, String(msg.password ?? '').slice(0, 20), code, kind));
         }
         if (!room) return send(c, { t: 'lobby:error', message: '방이 없어졌어요' });
         if (!room.checkPassword(msg.password)) {
@@ -430,9 +433,15 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       }
       if (msg.t === 'lobby:quick') {
         const open = [...rooms.values()]
-          .filter((r) => r.checkPassword(undefined) && r.size > 0 && r.size < r.maxPlayers)
+          .filter((r) => r.kind === 'casino' && r.checkPassword(undefined) && r.size > 0 && r.size < r.maxPlayers)
           .sort((a, b) => b.size - a.size)[0];
         return enterRoom(c, open ?? createRoom(c, `${c.account.nickname}의 카지노`, MAX_PLAYERS, ''));
+      }
+      if (msg.t === 'lobby:circuit') {
+        const open = [...rooms.values()]
+          .filter((r) => r.kind === 'circuit' && r.checkPassword(undefined) && r.size > 0 && r.size < r.maxPlayers)
+          .sort((a, b) => b.size - a.size)[0];
+        return enterRoom(c, open ?? createRoom(c, `${c.account.nickname}의 서킷`, MAX_PLAYERS, '', undefined, 'circuit'));
       }
       return;
     }

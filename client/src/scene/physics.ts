@@ -3,7 +3,7 @@
 
 import RAPIER from '@dimforge/rapier3d-compat';
 import { ENTRANCE, FACADE_DEPTH, HALL, OBSTACLES, TABLES, WORLD } from '../../../shared/world.ts';
-import { CIRCUIT_GATE, CIRCUIT_ZONE, PARKING } from '../../../shared/cars.ts';
+import { CIRCUIT_ZONE, PARKING } from '../../../shared/cars.ts';
 
 export const AVATAR_RADIUS = 0.32;
 export const AVATAR_HALF_HEIGHT = 0.5; // 캡슐 가운데 원통 절반 → 전체 키 약 1.64m
@@ -43,10 +43,9 @@ export class ClientPhysics {
     // 광장 경계 (양옆, 길 쪽)
     const pz0 = maxZ + FACADE_DEPTH, pzH = (WORLD.maxZ - pz0) / 2;
     this.fixed(RAPIER.ColliderDesc.cuboid(0.5, 3, pzH + 1).setTranslation(WORLD.minX - 0.5, 3, pz0 + pzH));
-    // 동쪽 담장은 서킷 입구만큼 뚫려 있다
+    // 동쪽 담장: 광장(도박장 방)과 서킷(서킷 방)은 따로라 막혀 있다
     const wallZ = (z0: number, z1: number, x: number) => this.fixed(RAPIER.ColliderDesc.cuboid(0.5, 3, (z1 - z0) / 2).setTranslation(x, 3, (z0 + z1) / 2));
-    wallZ(pz0 - 1, CIRCUIT_GATE.z0, WORLD.maxX + 0.5);
-    wallZ(CIRCUIT_GATE.z1, WORLD.maxZ + 1, WORLD.maxX + 0.5);
+    wallZ(pz0 - 1, WORLD.maxZ + 1, WORLD.maxX + 0.5);
     // 길 쪽은 서킷 끝까지
     const roadW = (CIRCUIT_ZONE.maxX - WORLD.minX) / 2 + 1;
     this.fixed(RAPIER.ColliderDesc.cuboid(roadW, 3, 0.5).setTranslation((CIRCUIT_ZONE.maxX + WORLD.minX) / 2, 3, WORLD.maxZ + 0.5));

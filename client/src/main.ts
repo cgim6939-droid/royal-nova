@@ -48,7 +48,7 @@ async function main() {
     if (inGame) return; // 게임 화면이 직접 처리
     if (msg.t === 'welcome') {
       // 끊기면 같은 방(이름·인원·비번)으로 돌아올 수 있게 기억해 둔다
-      sessionStorage.setItem(REJOIN_KEY, JSON.stringify({ code: msg.room.code, name: msg.room.name, maxPlayers: msg.room.maxPlayers, pw: sessionStorage.getItem(PW_KEY) ?? '' }));
+      sessionStorage.setItem(REJOIN_KEY, JSON.stringify({ code: msg.room.code, name: msg.room.name, maxPlayers: msg.room.maxPlayers, kind: msg.room.kind, pw: sessionStorage.getItem(PW_KEY) ?? '' }));
       history.replaceState(null, '', location.pathname);
       inGame = true;
       show('menu', false);
@@ -117,10 +117,10 @@ function handleMenu(net: Net, msg: ServerMsg) {
       showMenu();
       if (inviteCode) {
         pendingJoin = { code: inviteCode, name: `${inviteCode} 방` };
-        const saved = JSON.parse(sessionStorage.getItem(REJOIN_KEY) ?? 'null') as { code: string; name: string; maxPlayers: number; pw: string } | null;
+        const saved = JSON.parse(sessionStorage.getItem(REJOIN_KEY) ?? 'null') as { code: string; name: string; maxPlayers: number; kind?: 'casino' | 'circuit'; pw: string } | null;
         if (rejoining && saved?.code === inviteCode) {
           sessionStorage.setItem(PW_KEY, saved.pw);
-          net.send({ t: 'lobby:join', code: inviteCode, password: saved.pw || undefined, rejoin: { name: saved.name, maxPlayers: saved.maxPlayers } });
+          net.send({ t: 'lobby:join', code: inviteCode, password: saved.pw || undefined, rejoin: { name: saved.name, maxPlayers: saved.maxPlayers, kind: saved.kind } });
         } else net.send({ t: 'lobby:join', code: inviteCode });
         inviteCode = null;
       }
@@ -215,6 +215,10 @@ function setupMenu(net: Net, phone: Phone) {
   $('quick-join').onclick = () => {
     sessionStorage.setItem(PW_KEY, '');
     net.send({ t: 'lobby:quick' });
+  };
+  $('circuit-join').onclick = () => {
+    sessionStorage.setItem(PW_KEY, '');
+    net.send({ t: 'lobby:circuit' });
   };
 
   // 방 만들기
@@ -318,7 +322,8 @@ function renderRooms(net: Net) {
       <div class="title"></div>
       <div class="meta"><span class="host"></span><span>${r.players} / ${r.maxPlayers}명</span></div>
       <div class="seats">${Array.from({ length: r.maxPlayers }, (_, i) => `<i class="${i < r.players ? 'on' : ''}"></i>`).join('')}</div>`;
-    (card.querySelector('.title') as HTMLElement).textContent = `${r.locked ? '🔒 ' : ''}${r.name}`;
+    (card.querySelector('.title') as HTMLElement).textContent = `${r.locked ? '🔒 ' : ''}${r.kind === 'circuit' ? '🏎️ ' : '🎰 '}${r.name}`;
+    if (r.kind === 'circuit') card.classList.add('circuit');
     (card.querySelector('.host') as HTMLElement).textContent = `방장 ${r.host}`;
     card.disabled = full;
     card.onclick = () => {
