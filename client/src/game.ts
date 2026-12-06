@@ -34,7 +34,7 @@ import { GoldRushView } from './scene/goldRush.ts';
 import { Ambience } from './ui/ambience.ts';
 import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
-import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT, CIRCUIT_ZONE, DRIFT_BOOST_MS, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
+import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT, CIRCUIT_ZONE, DRIFT_BOOST_MS, DRIFT_COMBO_MAX, DRIFT_COMBO_MS, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
 import { HALL as HALL_BOX, FACADE_DEPTH } from '../../shared/world.ts';
 
 const WALK_SPEED = 3.2;
@@ -257,6 +257,37 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   let boostUntil = 0;
   let slip = 0; // 차체가 진행 방향보다 더 돌아간 각도 (드리프트)
   let driftT = 0, driftScore = 0;
+  // 콤보: 드리프트를 끝내고 곧바로 다음 드리프트를 이어 가면 배율이 오른다
+  let combo = 0, comboUntil = 0;
+  const comboEl = document.createElement('div');
+  comboEl.className = 'combo-pop hidden';
+  document.body.appendChild(comboEl);
+  /** 1초 넘게 이어 간 드리프트가 끝났을 때: 짧은 부스트 + 점수(콤보 배율) */
+  const finishDrift = (tnow: number) => {
+    boostUntil = Math.max(boostUntil, tnow + DRIFT_BOOST_MS);
+    combo = tnow < comboUntil ? Math.min(DRIFT_COMBO_MAX, combo + 1) : 1;
+    comboUntil = tnow + DRIFT_COMBO_MS;
+    const pts = Math.round(driftScore * combo);
+    const best = pts > bestDrift;
+    if (best) {
+      bestDrift = pts;
+      localStorage.setItem('casino.drift.best', String(pts));
+    }
+    if (race.driftBattle) net.send({ t: 'race:drift', pts });
+    // 점수는 화면 가운데 크게, 알림은 개인 최고일 때만 (드리프트마다 알림이 쌓이면 화면을 가린다)
+    if (best && pts > 300) hud.toast(`💨 드리프트 개인 최고 ${pts.toLocaleString()}점!`, 'big');
+    comboPop(combo, pts);
+    sfx.coin();
+    if (combo >= 3) sfx.win(1);
+  };
+  const comboPop = (x: number, pts: number) => {
+    comboEl.innerHTML = `<b>+${pts.toLocaleString()}</b>${x > 1 ? `<span>×${x} COMBO${x >= DRIFT_COMBO_MAX ? ' MAX' : ''}!</span>` : ''}`;
+    comboEl.className = `combo-pop x${x}`;
+    void comboEl.offsetWidth;
+    comboEl.classList.add('pop');
+    clearTimeout(Number(comboEl.dataset.t));
+    comboEl.dataset.t = String(window.setTimeout(() => comboEl.classList.add('hidden'), 1100));
+  };
   let bestDrift = Number(localStorage.getItem('casino.drift.best') ?? 0);
   /** 레이스에서 다 돈 바퀴 수 */
   let raceLap = 0;
@@ -548,7 +579,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
-  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code, tp: (x: number, z: number, yaw: number) => { physics.teleport(x, z); facing = yaw; rig.yaw = yaw; } };
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code, drift: (pts: number) => { driftScore = pts; finishDrift(performance.now()); driftScore = 0; }, tp: (x: number, z: number, yaw: number) => { physics.teleport(x, z); facing = yaw; rig.yaw = yaw; } };
 
   // 서킷 방은 주차장에서 차에 탄 채로 시작한다
   if (circuitMode) {
@@ -612,17 +643,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         driftScore += carSpeed * Math.abs(slip) * dt * 10;
       } else if (driftT > 0) {
         // 1초 넘게 이어 가면 끝날 때 짧은 부스트 + 점수
-        if (driftT > 1) {
-          boostUntil = Math.max(boostUntil, tnow + DRIFT_BOOST_MS);
-          const pts = Math.round(driftScore);
-          const best = pts > bestDrift;
-          if (best) {
-            bestDrift = pts;
-            localStorage.setItem('casino.drift.best', String(pts));
-          }
-          hud.toast(`💨 드리프트 ${pts.toLocaleString()}점${best ? ' · 개인 최고!' : ''} · 부스트!`, best ? 'big' : undefined);
-          sfx.coin();
-        }
+        if (driftT > 1) finishDrift(tnow);
         driftT = 0;
         driftScore = 0;
       }
@@ -652,7 +673,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         if (lap.start && lap.w && lap.e) {
           net.send({ t: 'lap', ms: Math.round(t - lap.start) });
           if (!race.racing && ghost.lapDone(Math.round(t - lap.start))) hud.toast(`👻 새 고스트 기록! ${((t - lap.start) / 1000).toFixed(2)}초 · 다음 바퀴부터 이 기록과 달려요`, 'big');
-          if (race.racing) {
+          if (race.racing && !race.driftBattle) {
             raceLap++;
             if (raceLap < RACE_LAPS) net.send({ t: 'race:lap', lap: raceLap });
             else net.send({ t: 'race:finish', ms: Math.round(t - race.goAt) });
@@ -667,9 +688,15 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       lap.prevX = pos.x;
       ghost.update(performance.now(), pos.x, pos.z, facing);
       const kmh = Math.round(Math.abs(carSpeed) * 3.6);
-      const cur = race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
+      const cur = race.driftBattle ? `배틀 ${Math.ceil(race.leftMs / 1000)}초 · 내 점수 ${race.myScore.toLocaleString()}` : race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
       const gh = ghost.target && lap.start && !race.racing ? `<div class="ghost-line">👻 고스트 ${(ghost.target / 1000).toFixed(2)}초</div>` : '';
-      const dr = driftT > 0.3 ? `<div class="drift-line">💨 드리프트 ${Math.round(driftScore).toLocaleString()}</div>` : '';
+      // 지금 이어 가면 받을 배율 (콤보 시간이 남아 있으면 +1)
+      const nextX = tnow < comboUntil ? Math.min(DRIFT_COMBO_MAX, combo + 1) : 1;
+      const dr = driftT > 0.3
+        ? `<div class="drift-line">💨 드리프트 ${Math.round(driftScore * nextX).toLocaleString()}${nextX > 1 ? ` <i class="combo x${nextX}">×${nextX}</i>` : ''}</div>`
+        : tnow < comboUntil && combo > 0
+          ? `<div class="drift-line wait">🔥 콤보 ×${combo} · ${((comboUntil - tnow) / 1000).toFixed(1)}초 안에 다시 드리프트!</div>`
+          : '';
       driveHud.classList.toggle('boost', boosting);
       driveHud.innerHTML = `<b>${kmh}</b><small>km/h${boosting ? ' ⚡' : ''}</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>${gh}${dr}`;
     } else {

@@ -171,13 +171,15 @@ export type ClientMsg =
   | { t: 'room:leave' }
   | { t: 'move'; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
   | { t: 'lap'; ms: number }
-  | { t: 'race:open'; fee: number }
+  | { t: 'race:open'; fee: number; mode?: 'race' | 'drift' }
   | { t: 'race:stats' }
   | { t: 'car:paint'; car: string; paint: number }
   | { t: 'race:join' }
   | { t: 'race:leave' }
   | { t: 'race:lap'; lap: number }
   | { t: 'race:finish'; ms: number }
+  /** 드리프트 배틀 중 드리프트 하나가 끝날 때마다 (콤보 배율 포함 점수) */
+  | { t: 'race:drift'; pts: number }
   | { t: 'lap:top' }
   | { t: 'chat'; text: string }
   | { t: 'gift'; to: string; amount: number }

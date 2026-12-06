@@ -1,11 +1,12 @@
 // 노바 서킷 친구 레이스: 누군가 참가비를 정해 열면 20초 동안 같은 방 사람들이 참가하고,
 // 5초 카운트다운 뒤 3바퀴. 들어온 순서대로 상금 (참가비 합의 95%). 2명이 안 모이면 취소하고 돌려준다.
 // 바퀴 수와 완주 시간은 클라이언트가 알려 주고, 서버는 차 성능으로 불가능한 기록을 버린다.
+// 드리프트 배틀 모드: 60초 동안 드리프트 점수 합 순위. 점수는 클라이언트가 보내고, 서버는 경과 시간으로 상한을 둔다.
 
 import type { ServerMsg } from '../../shared/protocol.ts';
 import {
-  RACE_COUNTDOWN_MS, RACE_FEES, RACE_JOIN_MS, RACE_LAPS, RACE_MAX, RACE_MAX_MS,
-  gridSlot, minLapMs, racePrizes, type CarDef, type RaceResult, type RaceView,
+  DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_FEES, RACE_JOIN_MS, RACE_LAPS, RACE_MAX, RACE_MAX_MS,
+  gridSlot, minLapMs, racePrizes, type CarDef, type RaceMode, type RaceResult, type RaceView,
 } from '../../shared/cars.ts';
 
 export interface RaceHost {
@@ -22,10 +23,11 @@ export interface RaceHost {
   onResult(pid: string, prize: number, fee: number, place: number, ms: number): void;
 }
 
-interface Racer { id: string; name: string; lap: number; ms?: number; place?: number; car: CarDef }
+interface Racer { id: string; name: string; lap: number; ms?: number; place?: number; car: CarDef; score: number }
 
 export class Race {
   private phase: RaceView['phase'] | null = null;
+  private mode: RaceMode = 'race';
   private hostName = '';
   private fee = 0;
   private racers: Racer[] = [];
@@ -39,8 +41,8 @@ export class Race {
   view(): RaceView | null {
     if (!this.phase) return null;
     return {
-      phase: this.phase, host: this.hostName, fee: this.fee, laps: RACE_LAPS, left: Math.max(0, this.until - Date.now()),
-      racers: this.racers.map(({ id, name, lap, ms, place }) => ({ id, name, lap, ms, place })),
+      mode: this.mode, phase: this.phase, host: this.hostName, fee: this.fee, laps: RACE_LAPS, left: Math.max(0, this.until - Date.now()),
+      racers: this.racers.map(({ id, name, lap, ms, place, score }) => ({ id, name, lap, ms, place, score })),
     };
   }
   private publish() {
@@ -51,8 +53,9 @@ export class Race {
     this.timer = setTimeout(fn, ms);
   }
 
-  open(pid: string, fee: number): string | null {
+  open(pid: string, fee: number, mode: RaceMode = 'race'): string | null {
     if (this.phase) return '이미 레이스가 열려 있어요';
+    this.mode = mode;
     if (!RACE_FEES.includes(fee)) return '참가비가 잘못됐어요';
     if (fee > this.h.betCap(pid)) return `지금 레벨에서는 참가비 ${this.h.betCap(pid).toLocaleString()}칩까지예요`;
     this.phase = 'lobby';
@@ -66,7 +69,7 @@ export class Race {
       return err;
     }
     this.until = Date.now() + RACE_JOIN_MS;
-    this.h.system(`🏁 ${this.hostName}님이 노바 서킷 레이스를 열었어요! 참가비 ${fee ? `${fee.toLocaleString()}칩` : '없음'} · 20초 안에 참가하세요`);
+    this.h.system(`${mode === 'drift' ? '💨' : '🏁'} ${this.hostName}님이 ${mode === 'drift' ? '드리프트 배틀' : '노바 서킷 레이스'}를 열었어요! 참가비 ${fee ? `${fee.toLocaleString()}칩` : '없음'} · 20초 안에 참가하세요`);
     this.schedule(RACE_JOIN_MS, () => this.countdown());
     this.publish();
     return null;
@@ -78,7 +81,7 @@ export class Race {
     if (this.racers.length >= RACE_MAX) return `레이스는 ${RACE_MAX}명까지예요`;
     if (this.fee > this.h.betCap(pid)) return `지금 레벨에서는 참가비 ${this.h.betCap(pid).toLocaleString()}칩까지 낼 수 있어요`;
     if (this.fee && !this.h.spend(pid, this.fee)) return '참가비가 부족해요';
-    this.racers.push({ id: pid, name: this.h.nameOf(pid), lap: 0, car: this.h.carOf(pid) });
+    this.racers.push({ id: pid, name: this.h.nameOf(pid), lap: 0, car: this.h.carOf(pid), score: 0 });
     if (!silent) this.publish();
     return null;
   }
@@ -127,14 +130,25 @@ export class Race {
   private go() {
     this.phase = 'racing';
     this.startAt = Date.now();
-    this.until = this.startAt + RACE_MAX_MS;
+    const len = this.mode === 'drift' ? DRIFT_BATTLE_MS : RACE_MAX_MS;
+    this.until = this.startAt + len;
     this.publish();
-    this.schedule(RACE_MAX_MS, () => this.end());
+    this.schedule(len, () => this.end());
+  }
+
+  /** 드리프트 배틀: 드리프트 하나 끝날 때마다 점수 추가 (경과 시간 기준 상한) */
+  drift(pid: string, pts: number) {
+    const r = this.racers.find((x) => x.id === pid);
+    if (this.mode !== 'drift' || this.phase !== 'racing' || !r || r.lap < 0) return;
+    if (!Number.isFinite(pts) || pts <= 0) return;
+    const cap = Math.floor(((Date.now() - this.startAt) / 1000) * DRIFT_MAX_PPS);
+    r.score = Math.min(cap, r.score + Math.floor(pts));
+    this.publish();
   }
 
   lap(pid: string, lap: number) {
     const r = this.racers.find((x) => x.id === pid);
-    if (this.phase !== 'racing' || !r || r.place !== undefined || r.lap < 0) return;
+    if (this.mode !== 'race' || this.phase !== 'racing' || !r || r.place !== undefined || r.lap < 0) return;
     if (!Number.isInteger(lap) || lap !== r.lap + 1 || lap >= RACE_LAPS) return;
     // 한 바퀴를 이보다 빨리 돌 수는 없다
     if (Date.now() - this.startAt < minLapMs(r.car) * lap) return;
@@ -144,7 +158,7 @@ export class Race {
 
   finish(pid: string, ms: number): string | null {
     const r = this.racers.find((x) => x.id === pid);
-    if (this.phase !== 'racing' || !r || r.place !== undefined || r.lap < 0) return null;
+    if (this.mode !== 'race' || this.phase !== 'racing' || !r || r.place !== undefined || r.lap < 0) return null;
     const real = Date.now() - this.startAt;
     // 클라이언트 시간은 서버 경과 시간보다 조금 짧을 수 있지만 크게 짧으면 안 된다
     if (!Number.isFinite(ms) || ms < minLapMs(r.car) * RACE_LAPS || ms > real + 1500 || r.lap !== RACE_LAPS - 1) return '완주 기록이 이상해요';
@@ -158,17 +172,31 @@ export class Race {
   }
 
   private checkDone() {
+    if (this.mode === 'drift') {
+      if (this.racers.every((r) => r.lap < 0)) this.schedule(500, () => this.end());
+      return;
+    }
     if (this.racers.every((r) => r.place !== undefined || r.lap < 0)) this.schedule(1500, () => this.end());
   }
 
   private end() {
     const prizes = racePrizes(this.fee, this.racers.length);
+    if (this.mode === 'drift') {
+      // 점수 순서로 등수 (0점·기권은 등수 없음)
+      this.racers
+        .filter((r) => r.score > 0 && r.lap >= 0)
+        .sort((a, b) => b.score - a.score)
+        .forEach((r, i) => {
+          r.place = i + 1;
+          r.ms = 0;
+        });
+    }
     const results: RaceResult[] = this.racers
       .filter((r) => r.place !== undefined)
       .sort((a, b) => a.place! - b.place!)
-      .map((r) => ({ id: r.id, name: r.name, place: r.place!, ms: r.ms!, prize: prizes[r.place! - 1] ?? 0 }));
+      .map((r) => ({ id: r.id, name: r.name, place: r.place!, ms: r.ms!, prize: prizes[r.place! - 1] ?? 0, ...(this.mode === 'drift' ? { score: r.score } : {}) }));
     // 완주자가 없으면 참가비를 돌려준다
-    if (!results.length) return this.cancel('완주한 사람이 없어 레이스가 무효예요 (참가비는 돌려드렸어요)');
+    if (!results.length) return this.cancel(this.mode === 'drift' ? '드리프트 점수를 낸 사람이 없어 무효예요 (참가비는 돌려드렸어요)' : '완주한 사람이 없어 레이스가 무효예요 (참가비는 돌려드렸어요)');
     // 2등 상금인데 2등이 없으면 1등이 가져간다
     const unpaid = prizes.slice(results.length).reduce((t, p) => t + p, 0);
     results[0].prize += unpaid;
@@ -178,11 +206,12 @@ export class Race {
       this.h.onResult(r.id, x?.prize ?? 0, this.fee, x?.place ?? 0, x?.ms ?? 0);
     }
     const fee = this.fee;
+    const drift = this.mode === 'drift';
     this.reset();
     this.h.broadcast({ t: 'race:result', results, fee });
     this.publish();
     const w = results[0];
-    this.h.system(`🏆 레이스 우승: ${w.name}님 (${(w.ms / 1000).toFixed(2)}초)${w.prize ? ` · 상금 +${w.prize.toLocaleString()}칩` : ''}`);
+    this.h.system(`🏆 ${drift ? '드리프트 배틀' : '레이스'} 우승: ${w.name}님 (${drift ? `${w.score!.toLocaleString()}점` : `${(w.ms / 1000).toFixed(2)}초`})${w.prize ? ` · 상금 +${w.prize.toLocaleString()}칩` : ''}`);
   }
 
   /** 방이 닫힐 때 */

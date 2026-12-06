@@ -315,7 +315,7 @@ export class Room implements GameHost {
       }
       case 'race:open':
         if (this.kind !== 'circuit') return void fail('레이스는 메뉴의 노바 서킷에서 열 수 있어요');
-        fail(this.race.open(id, Number(msg.fee)));
+        fail(this.race.open(id, Number(msg.fee), msg.mode === 'drift' ? 'drift' : 'race'));
         return;
       case 'race:join':
         fail(this.race.join(id));
@@ -328,6 +328,9 @@ export class Room implements GameHost {
         return;
       case 'race:finish':
         fail(this.race.finish(id, Number(msg.ms)));
+        return;
+      case 'race:drift':
+        this.race.drift(id, Number(msg.pts));
         return;
       case 'duel:ask':
         fail(this.askDuel(m, String(msg.to), msg.amount));

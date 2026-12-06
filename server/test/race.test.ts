@@ -3,7 +3,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, type RaceHost } from '../src/race.ts';
-import { CARS, RACE_COUNTDOWN_MS, RACE_JOIN_MS, RENTAL, minLapMs, racePrizes } from '../../shared/cars.ts';
+import { CARS, DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_JOIN_MS, RENTAL, minLapMs, racePrizes } from '../../shared/cars.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 
 function setup() {
@@ -139,4 +139,34 @@ test('전체 잭팟: 베팅 1%씩 쌓이고, 터지면 판돈을 주고 시드�
   assert.equal(s.jackpotPool(), JACKPOT_SEED);
   assert.equal(jackpotChance(100), 0.0001);
   assert.equal(jackpotChance(1e9), 0.01);
+});
+
+test('드리프트 배틀: 점수 상한 → 60초 뒤 점수 순 상금, 바퀴 보고는 무시', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const { race, chips, prizes } = setup();
+    assert.equal(race.open('a', 100, 'drift'), null);
+    race.join('b');
+    race.join('c');
+    mock.timers.tick(RACE_JOIN_MS + 10);
+    mock.timers.tick(RACE_COUNTDOWN_MS + 10);
+    assert.equal(race.view()!.phase, 'racing');
+    assert.equal(race.view()!.mode, 'drift');
+    mock.timers.tick(2000);
+    // 2초 만에 상한보다 많이 보내면 상한까지만
+    race.drift('a', 1_000_000);
+    assert.equal(race.view()!.racers.find((r) => r.id === 'a')!.score, 2 * DRIFT_MAX_PPS);
+    race.drift('b', 1000);
+    race.drift('b', 1200);
+    race.drift('c', -50); // 무시
+    race.lap('b', 1); // 드리프트 배틀엔 바퀴가 없다
+    assert.equal(race.view()!.racers.find((r) => r.id === 'b')!.lap, 0);
+    mock.timers.tick(DRIFT_BATTLE_MS);
+    assert.equal(race.view(), null);
+    // 3명: 상금 285 → 1등 a(3000) 199, 2등 b(2200) 86, c 는 0점이라 등수 없음
+    assert.deepEqual(prizes.sort(), [['a', 199, 100, 1], ['b', 86, 100, 2], ['c', 0, 100, 0]]);
+    assert.equal(chips.a, 900 + 199);
+  } finally {
+    mock.timers.reset();
+  }
 });

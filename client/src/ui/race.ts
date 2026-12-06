@@ -1,7 +1,7 @@
 // 친구 레이스 화면: 레이스 열기(참가비), 참가 알림, 순위판, 3·2·1·GO, 결과 시상대.
 
 import type { Net } from '../net.ts';
-import { RACE_FEES, RACE_LAPS, type RaceResult, type RaceView } from '../../../shared/cars.ts';
+import { DRIFT_BATTLE_MS, RACE_FEES, RACE_LAPS, type RaceMode, type RaceResult, type RaceView } from '../../../shared/cars.ts';
 import { won } from '../../../shared/format.ts';
 import { sfx } from './sound.ts';
 
@@ -42,6 +42,17 @@ export class RaceUi {
   get locked() {
     return this.view?.phase === 'countdown' && this.inRace;
   }
+  /** 드리프트 배틀이 진행 중이고 내가 참가자 */
+  get driftBattle() {
+    return this.racing && this.view?.mode === 'drift';
+  }
+  /** 남은 시간 (ms, 대략) */
+  get leftMs() {
+    return this.view ? Math.max(0, this.view.left - (performance.now() - this.recv)) : 0;
+  }
+  get myScore() {
+    return this.view?.racers.find((r) => r.id === this.meId)?.score ?? 0;
+  }
   get myLap() {
     return this.view?.racers.find((r) => r.id === this.meId)?.lap ?? 0;
   }
@@ -57,10 +68,10 @@ export class RaceUi {
     let show = false;
     if (!v) {
       show = this.near;
-      this.btn.innerHTML = '🏁 레이스 열기';
+      this.btn.innerHTML = '🏁 레이스 · 💨 배틀 열기';
     } else if (v.phase === 'lobby' && !this.inRace) {
       show = true;
-      this.btn.innerHTML = `🏁 레이스 참가 · ${v.fee ? `${won(v.fee)}칩` : '무료'}`;
+      this.btn.innerHTML = `${v.mode === 'drift' ? '💨 드리프트 배틀' : '🏁 레이스'} 참가 · ${v.fee ? `${won(v.fee)}칩` : '무료'}`;
     }
     this.btn.classList.toggle('hidden', !show);
   }
@@ -70,14 +81,22 @@ export class RaceUi {
     const el = document.createElement('div');
     el.className = 'screen';
     el.innerHTML = `<div class="card race-card">
-      <h3>🏁 노바 서킷 레이스 열기</h3>
-      <p class="hint">같은 방 사람들이 20초 동안 참가할 수 있어요. ${RACE_LAPS}바퀴, 먼저 들어온 순서대로 상금 (참가비 합의 95% · 3명 이상이면 1등 70% · 2등 30%).</p>
+      <h3>🏁 노바 서킷 대결 열기</h3>
+      <div class="race-modes"><button class="on" data-mode="race"><b>🏁 레이스</b><small>${RACE_LAPS}바퀴, 먼저 들어오면 승리</small></button><button data-mode="drift"><b>💨 드리프트 배틀</b><small>${DRIFT_BATTLE_MS / 1000}초 동안 드리프트 점수 합</small></button></div>
+      <p class="hint">같은 방 사람들이 20초 동안 참가할 수 있어요. 상금은 참가비 합의 95% (3명 이상이면 1등 70% · 2등 30%). 드리프트는 끊기지 않게 이어 가면 콤보 ×5까지!</p>
       <div class="race-fees">${RACE_FEES.map((f, i) => `<button class="${i === 1 ? 'on' : ''}" data-fee="${f}">${f ? `${won(f)}칩` : '무료'}</button>`).join('')}</div>
       <div class="row"><button class="ghost" data-x>취소</button><button class="primary" data-go>열기</button></div></div>`;
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     document.body.appendChild(el);
     this.modal = el;
     let fee = RACE_FEES[1];
+    let mode: RaceMode = 'race';
+    for (const b of el.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
+      b.onclick = () => {
+        mode = b.dataset.mode as RaceMode;
+        for (const x of el.querySelectorAll('[data-mode]')) x.classList.toggle('on', x === b);
+      };
+    }
     for (const b of el.querySelectorAll<HTMLButtonElement>('[data-fee]')) {
       b.onclick = () => {
         fee = Number(b.dataset.fee);
@@ -86,7 +105,7 @@ export class RaceUi {
     }
     el.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => el.remove();
     el.querySelector<HTMLButtonElement>('[data-go]')!.onclick = () => {
-      this.net.send({ t: 'race:open', fee });
+      this.net.send({ t: 'race:open', fee, mode });
       el.remove();
     };
   }
@@ -95,7 +114,7 @@ export class RaceUi {
     const was = this.view;
     this.view = v;
     if (v && !was && !v.racers.some((r) => r.id === this.meId)) {
-      this.toast(`🏁 ${v.host}님이 레이스를 열었어요! 서킷에서 참가 버튼을 누르세요`, 'big');
+      this.toast(`${v.mode === 'drift' ? '💨' : '🏁'} ${v.host}님이 ${v.mode === 'drift' ? '드리프트 배틀' : '레이스'}을 열었어요! 참가 버튼을 누르세요`, 'big');
       sfx.coin();
     }
     if (v?.phase === 'racing' && was?.phase !== 'racing' && this.inRace) {
@@ -114,17 +133,32 @@ export class RaceUi {
       return;
     }
     this.panel.classList.remove('hidden');
-    const order = [...v.racers].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || b.lap - a.lap);
-    const title = v.phase === 'lobby' ? '참가자 모집 중' : v.phase === 'countdown' ? '곧 출발!' : `레이스 · ${Math.min(RACE_LAPS, this.myLap + 1)}/${RACE_LAPS}바퀴`;
-    this.panel.innerHTML = `<b>🏁 ${title}</b><small>${v.fee ? `참가비 ${won(v.fee)}칩` : '명예 레이스'}</small>
-      <ol>${order.map((r) => `<li class="${r.id === this.meId ? 'me' : ''} ${r.lap < 0 ? 'dnf' : ''}"><span>${esc(r.name)}</span><em>${r.place ? `${r.place}위 · ${(r.ms! / 1000).toFixed(1)}초` : r.lap < 0 ? '기권' : `${Math.max(0, r.lap)}/${RACE_LAPS}`}</em></li>`).join('')}</ol>
+    const drift = v.mode === 'drift';
+    const order = drift ? [...v.racers].sort((a, b) => (b.lap < 0 ? -1 : 0) - (a.lap < 0 ? -1 : 0) || (b.score ?? 0) - (a.score ?? 0)) : [...v.racers].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || b.lap - a.lap);
+    const title = v.phase === 'lobby' ? '참가자 모집 중' : v.phase === 'countdown' ? '곧 출발!' : drift ? '드리프트 배틀!' : `레이스 · ${Math.min(RACE_LAPS, this.myLap + 1)}/${RACE_LAPS}바퀴`;
+    this.panel.classList.toggle('drift', drift);
+    this.panel.innerHTML = `<b>${drift ? '💨' : '🏁'} ${title}</b><small>${v.fee ? `참가비 ${won(v.fee)}칩` : '명예 대결'}${drift && v.phase === 'racing' ? ' · <span data-left></span>' : ''}</small>
+      <ol>${order.map((r) => `<li class="${r.id === this.meId ? 'me' : ''} ${r.lap < 0 ? 'dnf' : ''}"><span>${esc(r.name)}</span><em>${r.lap < 0 ? '기권' : drift ? `${(r.score ?? 0).toLocaleString()}점` : r.place ? `${r.place}위 · ${(r.ms! / 1000).toFixed(1)}초` : `${Math.max(0, r.lap)}/${RACE_LAPS}`}</em></li>`).join('')}</ol>
       ${v.phase === 'lobby' ? '<button class="ghost small" data-leave>빠지기</button>' : ''}`;
     this.panel.querySelector<HTMLButtonElement>('[data-leave]')?.addEventListener('click', () => this.net.send({ t: 'race:leave' }));
   }
 
-  /** 매 프레임: 카운트다운 숫자 */
+  /** 매 프레임: 카운트다운 숫자, 드리프트 배틀 남은 시간 */
   update() {
     const v = this.view;
+    if (this.driftBattle) {
+      const s = Math.ceil(this.leftMs / 1000);
+      const el = this.panel.querySelector<HTMLElement>('[data-left]');
+      if (el && el.dataset.s !== String(s)) {
+        el.dataset.s = String(s);
+        el.textContent = `${s}초 남음`;
+        el.classList.toggle('hurry', s <= 10);
+        if (s <= 5 && s > 0) {
+          this.flash(String(s));
+          sfx.tick();
+        }
+      }
+    }
     if (!v || !this.inRace || v.phase !== 'countdown') {
       this.lastCount = -1;
       return;
@@ -156,7 +190,8 @@ export class RaceUi {
     const el = document.createElement('div');
     el.className = 'race-result';
     const medal = ['🥇', '🥈', '🥉'];
-    el.innerHTML = `<h3>🏆 레이스 결과</h3>${results.map((r) => `<div class="${r.id === this.meId ? 'me' : ''}"><span>${medal[r.place - 1] ?? `${r.place}위`}</span><b>${esc(r.name)}</b><em>${(r.ms / 1000).toFixed(2)}초</em><i>${r.prize ? `+${won(r.prize)}칩` : fee ? '' : '명예'}</i></div>`).join('')}`;
+    const drift = results.some((r) => r.score !== undefined);
+    el.innerHTML = `<h3>🏆 ${drift ? '드리프트 배틀' : '레이스'} 결과</h3>${results.map((r) => `<div class="${r.id === this.meId ? 'me' : ''}"><span>${medal[r.place - 1] ?? `${r.place}위`}</span><b>${esc(r.name)}</b><em>${drift ? `${r.score!.toLocaleString()}점` : `${(r.ms / 1000).toFixed(2)}초`}</em><i>${r.prize ? `+${won(r.prize)}칩` : fee ? '' : '명예'}</i></div>`).join('')}`;
     document.body.appendChild(el);
     const mine = results.find((r) => r.id === this.meId);
     if (mine?.place === 1) sfx.win(3);

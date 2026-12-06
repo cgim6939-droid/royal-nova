@@ -98,8 +98,18 @@ export function gridSlot(i: number) {
   return { x: START_X + 5 + Math.floor(i / 2) * 5.5, z: CIRCUIT.r + (i % 2 ? 2.4 : -2.4), rotY: Math.PI / 2 };
 }
 
-export interface RaceRacer { id: string; name: string; lap: number; ms?: number; place?: number }
+/** 드리프트 배틀: 60초 동안 드리프트 점수 합이 높은 순서. 연달아 이으면 콤보 배율 */
+export const DRIFT_BATTLE_MS = 60_000;
+/** 앞 드리프트가 끝나고 이 시간 안에 다음 드리프트를 끝내면 콤보 +1 */
+export const DRIFT_COMBO_MS = 2_500;
+export const DRIFT_COMBO_MAX = 5;
+/** 초당 이보다 많이 벌 수는 없다 (최고 속도·최대 미끄러짐·최대 콤보 기준 넉넉하게) */
+export const DRIFT_MAX_PPS = 1_500;
+
+export type RaceMode = 'race' | 'drift';
+export interface RaceRacer { id: string; name: string; lap: number; ms?: number; place?: number; score?: number }
 export interface RaceView {
+  mode: RaceMode;
   phase: 'lobby' | 'countdown' | 'racing';
   host: string;
   fee: number;
@@ -108,7 +118,7 @@ export interface RaceView {
   left: number;
   racers: RaceRacer[];
 }
-export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number }
+export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number; score?: number }
 
 /** 부스트 패드: 트랙 한가운데 화살표. 밟으면 BOOST_MS 동안 최고 속도 ×BOOST_X */
 export const BOOST_PADS: { x: number; z: number; dir: 1 | -1 }[] = [

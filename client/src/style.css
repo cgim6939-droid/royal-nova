@@ -1176,6 +1176,9 @@ button.wide { width: 100%; padding: 11px; border-radius: 14px; flex: none; }
 .race-result b { flex: 1; }
 .race-result em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
 .race-result i { font-style: normal; font-weight: 800; color: #7ee0a1; min-width: 70px; text-align: right; }
+.race-card { width: min(460px, 92vw); padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; }
+.race-card h3 { margin: 0; }
+.race-card .row { display: flex; gap: 8px; } .race-card .row button { flex: 1; }
 .race-fees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
 .race-fees button { padding: 10px 0; border-radius: 12px; font-weight: 800; }
 .race-fees button.on { background: var(--gold-grad); color: #2a1d05; }
@@ -1407,3 +1410,26 @@ body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
 .npc-say.dealer .bubble { background: linear-gradient(180deg, #2a1d08, #171006); color: #ffe7a8; border: 1px solid rgba(255, 207, 110, .7); }
 .npc-say.dealer .bubble::after { border-top-color: #171006; }
 @keyframes npcpop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
+
+/* ───────── 드리프트 콤보·배틀 ───────── */
+.race-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 4px; }
+.race-modes button { display: flex; flex-direction: column; gap: 3px; padding: 12px 10px; border-radius: 14px; text-align: left;
+  background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); color: inherit; cursor: pointer; }
+.race-modes button b { font-size: 15px; }
+.race-modes button small { font-size: 11px; color: var(--muted); }
+.race-modes button.on { border-color: var(--gold-hi); background: rgba(212, 175, 55, .14); box-shadow: 0 0 0 1px rgba(212, 175, 55, .35) inset; }
+.race-panel.drift { border-color: rgba(255, 120, 60, .5); }
+.race-panel [data-left].hurry { color: #ff7a59; font-weight: 900; }
+.drift-line .combo { font-style: normal; font-weight: 900; padding: 0 6px; border-radius: 6px; background: #ff9f2e; color: #1a0d02; margin-left: 4px; }
+.drift-line .combo.x4, .drift-line .combo.x5 { background: linear-gradient(90deg, #ff4f2e, #ffcf3a); animation: combopulse .5s ease-in-out infinite alternate; }
+.drift-line.wait { color: #ffb36b; font-size: 12px; }
+@keyframes combopulse { to { filter: brightness(1.35); transform: scale(1.08); } }
+.combo-pop { display: flex; flex-direction: column; align-items: center; line-height: 1.05; position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%); z-index: 66; pointer-events: none; font-size: 54px; font-weight: 900; font-style: italic;
+  letter-spacing: .02em; color: #ffcf3a; text-shadow: 0 0 24px rgba(255, 140, 40, .9), 0 4px 0 #6a2a00, 0 8px 18px #000; white-space: nowrap; }
+.combo-pop.x4, .combo-pop.x5 { color: #fff1a8; font-size: 66px; text-shadow: 0 0 34px rgba(255, 80, 40, 1), 0 4px 0 #7a1500, 0 8px 18px #000; }
+.combo-pop.pop { animation: combo .9s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes combo { 0% { transform: translate(-50%, -50%) scale(.3) rotate(-8deg); opacity: 0; } 25% { transform: translate(-50%, -50%) scale(1.15) rotate(-3deg); opacity: 1; }
+  80% { opacity: 1; } 100% { transform: translate(-50%, -80%) scale(1) rotate(-3deg); opacity: 0; } }
+.combo-pop b { font-size: .62em; color: #fff; font-style: normal; }
+.combo-pop.x1 b { font-size: .5em; }
+@media (max-width: 700px) { .combo-pop { font-size: 36px; } .combo-pop.x4, .combo-pop.x5 { font-size: 44px; } }
