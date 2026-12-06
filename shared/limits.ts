@@ -70,3 +70,9 @@ export const RARITY_UNLOCK = { common: 1, rare: 5, epic: 12, legendary: 25 } as 
 export const BOX_UNLOCK = 2;
 
 export const lockedMsg = (need: number) => `Lv.${need}부터 할 수 있어요`;
+
+/** 홀덤 봇에게서 하루에 딸 수 있는 칩 (봇 칩은 카지노 돈이라, 넘으면 카지노가 가져간다) */
+export const botDailyCap = (level: number) => 1000 + 200 * level;
+/** 선물: 수수료와 하루에 보낼 수 있는 한도 (다른 계정으로 칩 모으기 방지) */
+export const GIFT_FEE = 0.1;
+export const giftDailyCap = (level: number) => 2000 + 500 * level;

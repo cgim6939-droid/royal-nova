@@ -108,6 +108,7 @@ export class AccountStore {
     add('stats', "TEXT NOT NULL DEFAULT '{}'");
     add('achv', "TEXT NOT NULL DEFAULT '[]'");
     add('freespin', "TEXT NOT NULL DEFAULT ''");
+    add('daycaps', "TEXT NOT NULL DEFAULT '{}'");
     add('notices', "TEXT NOT NULL DEFAULT '[]'");
     // 서버 점검용으로 만들었던 테스트 계정 정리 (랭킹에 '점검'이 잔뜩 보이던 것)
     this.db.exec("DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검')");
@@ -448,6 +449,25 @@ export class AccountStore {
   }
 
   /** 오늘 무료 뽑기를 했다고 적는다. 이미 했으면 false (동시에 두 번 눌러도 한 번만) */
+  dayCapUsed(accountId: number, key: string, today: string): number {
+    const r = this.db.prepare('SELECT daycaps FROM accounts WHERE id = ?').get(accountId) as { daycaps: string } | undefined;
+    const all = ((r && safeJson(r.daycaps)) ?? {}) as Record<string, { d: string; n: number }>;
+    return all[key]?.d === today ? all[key].n : 0;
+  }
+
+  /** 하루 한도가 있는 것(봇 수익, 선물)을 쓴다. 실제로 허락된 양을 돌려준다 */
+  useDayCap(accountId: number, key: string, want: number, cap: number, today: string): number {
+    return this.tx(() => {
+      const r = this.db.prepare('SELECT daycaps FROM accounts WHERE id = ?').get(accountId) as { daycaps: string } | undefined;
+      const all = ((r && safeJson(r.daycaps)) ?? {}) as Record<string, { d: string; n: number }>;
+      const cur = all[key]?.d === today ? all[key].n : 0;
+      const ok = Math.max(0, Math.min(want, cap - cur));
+      all[key] = { d: today, n: cur + ok };
+      this.db.prepare('UPDATE accounts SET daycaps = ? WHERE id = ?').run(JSON.stringify(all), accountId);
+      return ok;
+    });
+  }
+
   markFreeSpin(accountId: number, today: string): boolean {
     const r = this.db.prepare('UPDATE accounts SET freespin = ? WHERE id = ? AND freespin <> ?').run(today, accountId, today);
     return Number(r.changes) > 0;

@@ -13,6 +13,8 @@ export const REFILL_CHIPS = 300;
 /** 리필은 이 시간에 한 번 */
 export const REFILL_COOLDOWN_MS = 20 * 60 * 1000;
 
+import type { RaceResult, RaceView } from './cars.ts';
+
 export interface PlayerInfo {
   id: string;
   nickname: string;
@@ -161,6 +163,11 @@ export type ClientMsg =
   | { t: 'room:leave' }
   | { t: 'move'; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
   | { t: 'lap'; ms: number }
+  | { t: 'race:open'; fee: number }
+  | { t: 'race:join' }
+  | { t: 'race:leave' }
+  | { t: 'race:lap'; lap: number }
+  | { t: 'race:finish'; ms: number }
   | { t: 'lap:top' }
   | { t: 'chat'; text: string }
   | { t: 'gift'; to: string; amount: number }
@@ -206,6 +213,9 @@ export type ServerMsg =
   | { t: 'playerLeft'; id: string }
   | { t: 'moved'; id: string; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
   | { t: 'laps'; top: LapRow[]; best: number; last?: number; record?: boolean }
+  | { t: 'race'; race: RaceView | null }
+  | { t: 'race:grid'; x: number; z: number; rotY: number }
+  | { t: 'race:result'; results: RaceResult[]; fee: number }
   | { t: 'chips'; id: string; chips: number }
   | { t: 'progress'; p: ProgressInfo; events?: ProgressEvent[] }
   | { t: 'level'; id: string; level: number }

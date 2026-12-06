@@ -76,7 +76,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'lucky_cat', name: '복고양이', slot: 'trophy', price: 2_000, emoji: '🐱', desc: '손을 흔들면 칩이 온다', rarity: c },
   { id: 'gold_dice', name: '황금 주사위', slot: 'trophy', price: 8_000, emoji: '🎲', desc: '늘 6만 나올 것 같다', rarity: r },
   { id: 'champagne', name: '빈티지 샴페인', slot: 'trophy', price: 15_000, emoji: '🍾', desc: '큰 판 이기면 터뜨리기', rarity: r },
-  { id: 'sportscar', name: '이탈리아 슈퍼카', slot: 'trophy', price: 500_000, emoji: '🏎️', desc: '발레파킹 맡기는 맛', rarity: e },
+  { id: 'sportscar', name: '슈퍼카 미니어처', slot: 'trophy', price: 120_000, emoji: '🏎️', desc: '책상 위의 이탈리아 · 진짜 차는 차 칸에서', rarity: e },
   { id: 'yacht', name: '모나코 요트', slot: 'trophy', price: 2_000_000, emoji: '🛥️', desc: '선상 카지노 가능', rarity: e },
   { id: 'jet', name: '전용기', slot: 'trophy', price: 8_000_000, emoji: '🛩️', desc: '라스베이거스 당일치기', rarity: l },
   { id: 'penthouse', name: '펜트하우스', slot: 'trophy', price: 12_000_000, emoji: '🏙️', desc: '야경이 다 내 것', rarity: l },
@@ -84,11 +84,11 @@ export const ITEMS: ItemDef[] = [
   { id: 'collector', name: '수집왕 배지', slot: 'trophy', price: 0, emoji: '📜', desc: '랜덤 박스 도감을 다 채웠다', rarity: l, hidden: true },
   { id: 'season_champ', name: '시즌 챔피언 메달', slot: 'trophy', price: 0, emoji: '🥇', desc: '주간 시즌 1위', rarity: l, hidden: true },
   // 차 (장착하면 밖에서 C 키로 탄다. 성능은 shared/cars.ts)
-  { id: 'car_sedan', name: '패밀리 세단', slot: 'car', price: 8_000, emoji: '🚗', desc: '최고 61km/h · 무난하다', rarity: c },
-  { id: 'car_suv', name: '블랙 SUV', slot: 'car', price: 25_000, emoji: '🚙', desc: '최고 68km/h · 묵직한 존재감', rarity: c },
-  { id: 'car_sport', name: '레드 스포츠카', slot: 'car', price: 90_000, emoji: '🏎️', desc: '최고 86km/h · 코너가 즐겁다', rarity: r },
-  { id: 'car_super', name: '골드 슈퍼카', slot: 'car', price: 400_000, emoji: '🚘', desc: '최고 108km/h · 서킷의 주인공', rarity: e },
-  { id: 'car_hyper', name: '네온 하이퍼카', slot: 'car', price: 3_000_000, emoji: '🛸', desc: '최고 133km/h · 빛이 남는다', rarity: l },
+  { id: 'car_sedan', name: '패밀리 세단', slot: 'car', price: 12_000, emoji: '🚗', desc: '최고 61km/h · 크롬 휠, 무난하다', rarity: c },
+  { id: 'car_suv', name: '블랙 SUV', slot: 'car', price: 40_000, emoji: '🚙', desc: '최고 68km/h · 루프랙, 빨간 캘리퍼', rarity: c },
+  { id: 'car_sport', name: '레드 스포츠카', slot: 'car', price: 150_000, emoji: '🏎️', desc: '최고 86km/h · 레이싱 줄무늬, 쿼드 머플러', rarity: r },
+  { id: 'car_super', name: '골드 슈퍼카', slot: 'car', price: 800_000, emoji: '🚘', desc: '최고 108km/h · 카본 지붕, 금색 휠', rarity: e },
+  { id: 'car_hyper', name: '네온 하이퍼카', slot: 'car', price: 5_000_000, emoji: '🛸', desc: '최고 133km/h · 오색 도장, 네온 라인', rarity: l },
   { id: 'nova_trophy', name: '로열 노바 트로피', slot: 'trophy', price: 100_000_000, emoji: '🏆', desc: '진짜 끝판왕만', rarity: l },
 ];
 

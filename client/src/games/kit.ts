@@ -1,5 +1,6 @@
 // 게임 공통 도구: 게임 패널(제목·규칙·나가기), 베팅 금액 고르기, 카드 그림, 테이블 위 3D 카드
 
+import { won } from '../../../shared/format.ts';
 import * as THREE from 'three';
 import { SUITS, isRed, rankLabel, type Card } from '../../../shared/cards.ts';
 import type { GameId } from '../../../shared/world.ts';
@@ -108,7 +109,7 @@ export class GamePanel {
 
 const PRESETS = [10, 50, 100, 500, 1000, 5000];
 export const fmt = (n: number) => Math.floor(n).toLocaleString();
-export const short = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${+(n / 1000).toFixed(1)}K` : String(n));
+export const short = won;
 
 /** 금액 버튼 줄 + ½ / ×2. 값은 게임마다 따로 기억한다 */
 /** 지금 레벨에서 한 번에 걸 수 있는 최대 칩 */

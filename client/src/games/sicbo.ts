@@ -1,5 +1,6 @@
 // 식보 클라이언트: 서버가 보낸 물리 궤적 재생, 던지기 조작(세기·조준), 베팅 패널.
 
+import { won } from '../../../shared/format.ts';
 import * as THREE from 'three';
 import { BOX_FACE_VALUES, DIE_SIZE, TRAY, type DiceFrame } from '../../../shared/dice.ts';
 import { PAYOUT_LABEL, TOTAL_PAYOUT, betLabel, payout, type SicBoBet, type SicBoBetType } from '../../../shared/sicbo.ts';
@@ -172,7 +173,7 @@ export class SicBoGame {
     amounts.innerHTML = '';
     for (const a of AMOUNTS) {
       const b = document.createElement('button');
-      b.textContent = a >= 1000 ? `${a / 1000}K` : String(a);
+      b.textContent = won(a);
       b.onclick = () => { this.amount = a; this.render(); sfx.tick(); };
       b.dataset.amount = String(a);
       amounts.appendChild(b);

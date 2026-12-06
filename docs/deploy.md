@@ -43,7 +43,7 @@
 ```bash
 npm install
 npm run dev          # 서버(2567) + 화면(5173, 사용 중이면 5174)
-npm test             # 서버 테스트 38개: 계정, 로비, 게임 규칙·무작위 플레이, 경제, 성장, 백업
+npm test             # 서버 테스트 41개: 계정, 로비, 게임 규칙·무작위 플레이, 경제, 성장, 백업
 npm run typecheck
 npm run build
 ```

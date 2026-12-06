@@ -51,5 +51,39 @@ export const onTrack = (x: number, z: number) => Math.abs(circuitOffset(x, z)) <
 export const inCircuitZone = (x: number, z: number) =>
   x >= CIRCUIT_ZONE.minX && x <= CIRCUIT_ZONE.maxX && z >= CIRCUIT_ZONE.minZ && z <= CIRCUIT_ZONE.maxZ;
 
+// ───────── 친구끼리 레이스 ─────────
+
+export const RACE_LAPS = 3;
+/** 참가 모집 시간, 출발 카운트다운, 최대 경주 시간 */
+export const RACE_JOIN_MS = 20_000;
+export const RACE_COUNTDOWN_MS = 5_000;
+export const RACE_MAX_MS = 240_000;
+export const RACE_FEE_CUT = 0.05;
+export const RACE_MAX = 8;
+/** 참가비 고르기 (0 = 명예만) */
+export const RACE_FEES = [0, 100, 500, 1_000, 5_000, 10_000];
+/** 상금: 3명 이상이면 1등 70% · 2등 30%, 아니면 1등이 다 */
+export function racePrizes(fee: number, racers: number): number[] {
+  const pot = Math.floor(fee * racers * (1 - RACE_FEE_CUT));
+  if (racers >= 3) return [Math.floor(pot * 0.7), pot - Math.floor(pot * 0.7)];
+  return [pot];
+}
+/** 출발 그리드: 출발선 동쪽(뒤)에 두 줄, 서쪽(-x)을 보고 선다 */
+export function gridSlot(i: number) {
+  return { x: START_X + 5 + Math.floor(i / 2) * 5.5, z: CIRCUIT.r + (i % 2 ? 2.4 : -2.4), rotY: Math.PI / 2 };
+}
+
+export interface RaceRacer { id: string; name: string; lap: number; ms?: number; place?: number }
+export interface RaceView {
+  phase: 'lobby' | 'countdown' | 'racing';
+  host: string;
+  fee: number;
+  laps: number;
+  /** lobby: 모집 끝까지, countdown: 출발까지, racing: 시간 제한까지 (ms) */
+  left: number;
+  racers: RaceRacer[];
+}
+export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number }
+
 /** 이 차로 가능한 가장 빠른 랩(ms). 이보다 빠르면 부정으로 본다 */
 export const minLapMs = (car: CarDef) => Math.floor(((CIRCUIT_LENGTH * 0.85) / car.speed) * 1000);

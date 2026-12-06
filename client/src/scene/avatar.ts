@@ -6,7 +6,7 @@ import type { Look } from '../../../shared/look.ts';
 import { ITEM_BY_ID } from '../../../shared/items.ts';
 import { EMOJI_EMOTE, Figure } from './figure.ts';
 import { carOf } from '../../../shared/cars.ts';
-import { carModel } from './car3d.ts';
+import { animateCar, carModel } from './car3d.ts';
 
 export class Avatar {
   readonly root = new THREE.Group();
@@ -17,6 +17,7 @@ export class Avatar {
   private bubbleTimer = 0;
   private lastPos: THREE.Vector3 | null = null;
   private speed = 0;
+  private lastYaw = 0;
   /** 원격 플레이어 보간용 목표 (가장 최근 받은 위치) */
   target = { x: 0, z: 0, rotY: 0 };
   moving = false;
@@ -139,6 +140,13 @@ export class Avatar {
     const last = (this.lastPos ??= p.clone());
     const inst = knownSpeed ?? (dt > 0 ? Math.hypot(p.x - last.x, p.z - last.z) / dt : 0);
     last.copy(p);
+    if (this.car && dt > 0) {
+      // 바퀴 굴리기 + 앞바퀴 꺾기 (도는 방향은 몸 방향이 바뀐 양으로)
+      let dy = this.root.rotation.y - this.lastYaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      animateCar(this.car, dt, inst, inst > 0.3 ? dy / dt / 2 : 0);
+    }
+    this.lastYaw = this.root.rotation.y;
     // 프레임마다 흔들리는 측정값은 부드럽게, 멈출 땐 빨리
     const rate = inst < this.speed ? 14 : 8;
     this.speed += (Math.min(inst, 8) - this.speed) * (1 - Math.exp(-rate * dt));

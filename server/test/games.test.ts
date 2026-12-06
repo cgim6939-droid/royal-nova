@@ -76,6 +76,7 @@ function fakeHost(players: string[], start = 100_000) {
       return true;
     },
     betCap: () => 1e12,
+    botWin: (_p: string, n: number) => n,
     refund: (p, a) => host.credit(p, a),
     credit: (p, a) => {
       assert.ok(Number.isInteger(a) && a >= 0, `credit 정수 아님: ${a}`);

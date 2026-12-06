@@ -70,7 +70,7 @@ export const SEASON_TROPHY = 'season_champ';
 
 // ───────── 업적 ─────────
 
-export type StatKey = 'bets' | 'wins' | 'bigwin' | 'games' | 'boxes' | 'blackdia' | 'level' | 'duelwins' | 'sales' | 'streak' | 'spins' | 'laps';
+export type StatKey = 'bets' | 'wins' | 'bigwin' | 'games' | 'boxes' | 'blackdia' | 'level' | 'duelwins' | 'sales' | 'streak' | 'spins' | 'laps' | 'racewins';
 export type Stats = Partial<Record<StatKey, number>> & { gameList?: string[] };
 
 export interface AchvDef {
@@ -105,6 +105,8 @@ export const ACHIEVEMENTS: AchvDef[] = [
   { id: 'streak7', name: '개근상', icon: '📅', desc: '7일 연속 출석', stat: 'streak', target: 7, reward: 750 },
   { id: 'spin7', name: '뽑기 습관', icon: '🎡', desc: '무료 뽑기 7번 돌리기', stat: 'spins', target: 7, reward: 150 },
   { id: 'lap1', name: '첫 드라이브', icon: '🏁', desc: '노바 서킷 한 바퀴 돌기', stat: 'laps', target: 1, reward: 150 },
+  { id: 'race1', name: '체커기', icon: '🏆', desc: '친구 레이스 첫 우승', stat: 'racewins', target: 1, reward: 300 },
+  { id: 'race10', name: '서킷의 제왕', icon: '👑', desc: '친구 레이스 10번 우승', stat: 'racewins', target: 10, reward: 2000 },
   { id: 'lap50', name: '서킷 단골', icon: '🏎️', desc: '노바 서킷 50바퀴', stat: 'laps', target: 50, reward: 1500 },
 ];
 export const ACHV_BY_ID: Record<string, AchvDef> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

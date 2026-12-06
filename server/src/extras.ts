@@ -103,6 +103,14 @@ export class Extras {
     });
   }
 
+  /** 레이스 완주: 순이익을 시즌 점수에, 1등이면 우승 기록 */
+  onRace(accountId: number, prize: number, fee: number, place: number) {
+    if (prize - fee) this.store.addSeasonScore(accountId, seasonOf(), prize - fee);
+    if (place === 1) this.update(accountId, (s) => {
+      s.racewins = (s.racewins ?? 0) + 1;
+    });
+  }
+
   onLap(accountId: number) {
     this.update(accountId, (s) => {
       s.laps = (s.laps ?? 0) + 1;

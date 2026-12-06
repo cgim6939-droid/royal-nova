@@ -1,13 +1,14 @@
 // 성장 화면: 레벨·경험치, 7일 출석, 오늘의 미션. 메뉴 카드와 게임 안 패널이 같이 쓴다.
 // 레벨업·보상 연출과 알림도 여기서.
 
+import { won } from '../../../shared/format.ts';
 import type { ClientMsg } from '../../../shared/protocol.ts';
 import type { ProgressEvent, ProgressInfo } from '../../../shared/progress.ts';
 import { celebrate } from './fx.ts';
 import { sfx } from './sound.ts';
 
 const fmt = (n: number) => n.toLocaleString();
-const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K` : fmt(n));
+const short = won;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function timeLeft(ms: number) {

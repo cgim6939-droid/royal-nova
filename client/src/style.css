@@ -1146,3 +1146,36 @@ button.wide { width: 100%; padding: 11px; border-radius: 14px; flex: none; }
 .drive-hud b { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; }
 .drive-hud small { margin-left: 4px; font-size: 12px; color: var(--muted); }
 .drive-hud div { font-size: 12px; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+
+/* ───── 친구 레이스 ───── */
+.race-btn { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 30; padding: 12px 18px; border-radius: 16px; font-weight: 900;
+  background: linear-gradient(135deg, #f6e27a, #c9a24a); color: #2a1d05; border: none; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); cursor: pointer; animation: racebtn 1.6s infinite; }
+@keyframes racebtn { 50% { box-shadow: 0 6px 36px rgba(246, 226, 122, .85); } }
+.race-panel { position: fixed; left: 16px; top: 50%; transform: translateY(-50%); z-index: 30; width: 210px; padding: 12px 14px; border-radius: 16px;
+  background: rgba(10, 8, 16, .82); border: 1px solid rgba(212, 175, 55, .4); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.race-panel b { display: block; font-size: 14px; color: var(--gold-hi); }
+.race-panel small { font-size: 11px; color: var(--muted); }
+.race-panel ol { margin: 8px 0 4px; padding: 0; list-style: none; counter-reset: r; display: flex; flex-direction: column; gap: 3px; }
+.race-panel li { counter-increment: r; display: flex; justify-content: space-between; gap: 6px; font-size: 12px; padding: 4px 7px; border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.race-panel li::before { content: counter(r); color: var(--muted); width: 12px; }
+.race-panel li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-panel li em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--gold-hi); }
+.race-panel li.me { background: rgba(212, 175, 55, .18); }
+.race-panel li.dnf { opacity: .45; }
+.race-big { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 70; font-size: 140px; font-weight: 900; color: #fff; pointer-events: none;
+  text-shadow: 0 0 30px rgba(246, 226, 122, .9), 0 6px 18px #000; }
+.race-big.go { color: #7ee0a1; text-shadow: 0 0 40px rgba(126, 224, 161, .9), 0 6px 18px #000; }
+.race-big.pop { animation: racepop .9s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes racepop { 0% { transform: translate(-50%, -50%) scale(.3); opacity: 0 } 25% { transform: translate(-50%, -50%) scale(1.15); opacity: 1 } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0 } }
+.race-result { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 65; min-width: 300px; padding: 18px 22px; border-radius: 22px;
+  background: rgba(12, 9, 18, .94); border: 1px solid rgba(212, 175, 55, .55); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); animation: rvin .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.race-result h3 { margin: 0 0 10px; text-align: center; color: var(--gold-hi); }
+.race-result div { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; font-size: 14px; }
+.race-result div.me { background: rgba(212, 175, 55, .16); }
+.race-result span { font-size: 22px; width: 32px; text-align: center; }
+.race-result b { flex: 1; }
+.race-result em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+.race-result i { font-style: normal; font-weight: 800; color: #7ee0a1; min-width: 70px; text-align: right; }
+.race-fees { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+.race-fees button { padding: 10px 0; border-radius: 12px; font-weight: 800; }
+.race-fees button.on { background: var(--gold-grad); color: #2a1d05; }

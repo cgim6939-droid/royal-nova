@@ -1,6 +1,7 @@
 // 스마트폰 UI: 사업(10초마다 수익), 상점, 가방(인벤토리), 꾸미기.
 // 메뉴와 게임 안 어디서나 열 수 있다. 게임 안에서 열면 내 캐릭터가 폰을 꺼내 든다.
 
+import { won } from '../../../shared/format.ts';
 import type { Net } from '../net.ts';
 import type { AccountInfo } from '../../../shared/protocol.ts';
 import { BUSINESSES, INCOME_TICK_MS, MAX_BUSINESS_LEVEL, OFFLINE_MAX_MS, OFFLINE_RATE, nextLevelCost } from '../../../shared/economy.ts';
@@ -28,7 +29,7 @@ const APPS: { id: Exclude<AppId, 'home'>; name: string; icon: string; color: str
 type MarketTab = 'buy' | 'mine' | 'goods' | 'book';
 
 const fmt = (n: number) => n.toLocaleString();
-const short = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${+(n / 1000).toFixed(1)}K` : fmt(n));
+const short = won;
 
 export class Phone {
   private el: HTMLElement;

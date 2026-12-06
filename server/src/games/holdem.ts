@@ -410,6 +410,20 @@ export class Holdem implements GameModule {
       });
       for (const [s, h] of scored) results.hands[this.seats.indexOf(s)] = h.name;
     }
+    // 봇 칩은 카지노 돈: 봇이 잃은 만큼 사람에게 간 몫은 하루 한도까지만 인정한다
+    const botLoss = this.seats.reduce((t, s) => t + (s && !s.pid ? s.committed - (gain.get(s) ?? 0) : 0), 0);
+    if (botLoss > 0) {
+      const humans = [...gain].filter(([s, g]) => s.pid && g > s.committed);
+      const sumNet = humans.reduce((t, [s, g]) => t + g - s.committed, 0);
+      for (const [s, g] of humans) {
+        const share = Math.floor((botLoss * (g - s.committed)) / sumNet);
+        const allowed = this.host.botWin(s.pid!, share);
+        if (allowed < share) {
+          gain.set(s, g - (share - allowed));
+          this.host.sendTo(s.pid!, { t: 'error', message: `🤖 오늘 봇에게서 딸 수 있는 칩을 다 땄어요. 이번 판 ${(share - allowed).toLocaleString()}칩은 카지노 몫이에요 (내일 0시 초기화)` });
+        }
+      }
+    }
     for (const [s, g] of gain) {
       s.stack += g;
       results.winners.push({ seat: this.seats.indexOf(s), amount: g });

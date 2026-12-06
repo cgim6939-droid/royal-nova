@@ -48,7 +48,7 @@ export const goodChance = (g: GoodDef) => {
 
 /** 장터: 판매 수수료, 가격 범위 (정가보다 싸게 올리면 되팔기로 칩을 찍어낼 수 있어서 막는다) */
 export const MARKET_FEE = 0.05;
-export const MARKET_MAX_X = 50;
+export const MARKET_MAX_X = 10;
 export const MARKET_MAX_MINE = 20;
 
 export interface Listing {

@@ -91,6 +91,14 @@ export class ClientPhysics {
     this.world.createCollider(desc);
   }
 
+  /** 순간 이동 (레이스 출발 그리드) */
+  teleport(x: number, z: number) {
+    const p = { x, y: AVATAR_HALF_HEIGHT + AVATAR_RADIUS, z };
+    this.body.setTranslation(p, true);
+    this.body.setNextKinematicTranslation(p);
+    this.vy = 0;
+  }
+
   /** 원하는 수평 이동량으로 아바타를 움직이고 실제 위치를 돌려준다 */
   move(dx: number, dz: number, dt: number): { x: number; y: number; z: number } {
     this.vy = this.controller.computedGrounded() ? -0.5 : this.vy - 9.81 * dt;

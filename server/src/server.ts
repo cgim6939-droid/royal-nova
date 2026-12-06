@@ -208,6 +208,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       }
     });
     room.onDuel = (w, l, amount, pot) => extras.onDuel(w, l, amount, pot);
+    room.onRace = (id, prize, fee, place) => extras.onRace(id, prize, fee, place);
     rooms.set(room.code, room);
     return room;
   }

@@ -6,7 +6,7 @@ import { setLoading } from './ui/loading.ts';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot, SALON } from '../../shared/world.ts';
-import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
+import type { ClientMsg, PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
 import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
 import { AutoQuality, loadPref, savePref, type QualityLevel, type QualityPref } from './scene/quality.ts';
@@ -26,6 +26,8 @@ import { profile } from './ui/profile.ts';
 import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
+import { RaceUi } from './ui/race.ts';
+import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
 import { CIRCUIT, CIRCUIT_ZONE, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
 import { HALL as HALL_BOX, FACADE_DEPTH } from '../../shared/world.ts';
@@ -65,6 +67,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   const hud = new Hud(net, welcome.you, welcome.room);
   const duel = new DuelUi(net, welcome.you, (t, k) => hud.toast(t, k));
+  const race = new RaceUi(net, welcome.you, (t, k) => hud.toast(t, k));
   hud.onDuel = (p) => duel.ask(p);
   hud.onLeave = () => net.send({ t: 'room:leave' });
 
@@ -222,6 +225,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 밖(광장·노바 서킷)에서 C 키로 타고 내린다. 광장은 사람이 다니니 천천히, 서킷 트랙 밖 잔디는 느리게.
   let driving = false;
   let carSpeed = 0;
+  /** 레이스에서 다 돈 바퀴 수 */
+  let raceLap = 0;
   const lap = { start: 0, w: false, e: false, prevX: 0, best: 0 };
   const plazaZ = HALL_BOX.maxZ + FACADE_DEPTH + 1.2;
   const canDriveHere = () => !atTable && (me.info.z > plazaZ || me.info.x > CIRCUIT_ZONE.minX);
@@ -229,6 +234,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   driveHud.className = 'drive-hud hidden';
   document.body.appendChild(driveHud);
   const toggleDrive = (on = !driving) => {
+    if (!on && race.locked) return; // 카운트다운 중에는 못 내린다
     if (on && !canDriveHere()) return hud.toast('차는 밖(광장·노바 서킷)에서만 탈 수 있어요', 'bad');
     driving = on;
     carSpeed = 0;
@@ -334,6 +340,28 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const handle = (msg: ServerMsg) => {
     if (duel.handle(msg)) return;
     switch (msg.t) {
+      case 'race':
+        race.stamp();
+        race.setView(msg.race);
+        break;
+      case 'race:grid': {
+        // 출발 그리드로 순간 이동해서 차에 태운다
+        if (atTable) leaveTable();
+        physics.teleport(msg.x, msg.z);
+        me.avatar.root.position.set(msg.x, 0, msg.z);
+        facing = msg.rotY;
+        rig.yaw = msg.rotY;
+        if (!driving) toggleDrive(true);
+        carSpeed = 0;
+        raceLap = 0;
+        lap.start = 0;
+        lap.w = lap.e = false;
+        lap.prevX = msg.x;
+        break;
+      }
+      case 'race:result':
+        race.showResult(msg.results, msg.fee);
+        break;
       case 'laps':
         world.circuit.setBoard(msg.top);
         lap.best = msg.best;
@@ -462,7 +490,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
-  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); } };
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code };
 
   world.renderer.setAnimationLoop((now) => {
     timer.update(now);
@@ -481,7 +509,9 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       let vmax = car.speed;
       if (!inZone) vmax = Math.min(vmax, 9);
       else if (!onTrack(prevX, prevZ)) vmax *= 0.45;
-      const thr = mv.y;
+      // 카운트다운 중에는 출발선에 묶여 있다
+      const thr = race.locked ? 0 : mv.y;
+      if (race.locked) carSpeed = 0;
       if (thr > 0.05) carSpeed += car.accel * thr * dt;
       else if (thr < -0.05) carSpeed += (carSpeed > 0.5 ? -car.accel * 2.2 : -car.accel * 0.6) * -thr * dt;
       else carSpeed -= Math.sign(carSpeed) * Math.min(Math.abs(carSpeed), 3 * dt);
@@ -510,13 +540,20 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
       if ((lap.prevX - START_X) * (pos.x - START_X) < 0 && pos.z > r - half - 1.5 && pos.z < r + half + 1.5) {
         const t = performance.now();
-        if (lap.start && lap.w && lap.e) net.send({ t: 'lap', ms: Math.round(t - lap.start) });
+        if (lap.start && lap.w && lap.e) {
+          net.send({ t: 'lap', ms: Math.round(t - lap.start) });
+          if (race.racing) {
+            raceLap++;
+            if (raceLap < RACE_LAPS) net.send({ t: 'race:lap', lap: raceLap });
+            else net.send({ t: 'race:finish', ms: Math.round(t - race.goAt) });
+          }
+        }
         lap.start = t;
         lap.w = lap.e = false;
       }
       lap.prevX = pos.x;
       const kmh = Math.round(Math.abs(carSpeed) * 3.6);
-      const cur = lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
+      const cur = race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
       driveHud.innerHTML = `<b>${kmh}</b><small>km/h</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>`;
     } else {
       rig.forward(fwd);
@@ -572,6 +609,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
     }
 
+    race.setNear(me.info.x > CIRCUIT_ZONE.minX && !atTable);
+    race.update();
     rig.update(dt, me.avatar.root.position);
     world.update(dt, [...players.values()].map((p) => p.avatar.root.position));
     me.avatar.setOpacity(rig.avatarOpacity);

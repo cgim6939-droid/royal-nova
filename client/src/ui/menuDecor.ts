@@ -1,5 +1,6 @@
 // 메뉴 화면 꾸미기: 떠다니는 칩·카드 무늬 배경, 게임 소개 띠, 등급, 랭킹 카드.
 
+import { won } from '../../../shared/format.ts';
 import { TIERS, tierOf, type AccountInfo, type Ranking, type RankRow } from '../../../shared/protocol.ts';
 import { SEASON_REWARDS } from '../../../shared/extras.ts';
 
@@ -209,12 +210,7 @@ function rowHtml(x: RankRow, unit: string) {
   return `<li class="${x.me ? 'me' : ''}"><span class="rk">${x.rank}</span><span class="nm">${esc(x.nickname)}${x.online ? '<i class="dot"></i>' : ''}</span><span class="vl">${short(x.value)}<small>${unit}</small></span></li>`;
 }
 
-function short(n: number) {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B`;
-  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
-  if (n >= 1e4) return `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K`;
-  return n.toLocaleString();
-}
+const short = won;
 
 function esc(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

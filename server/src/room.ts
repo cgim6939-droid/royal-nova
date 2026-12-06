@@ -4,7 +4,8 @@ import type { WebSocket } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DUEL_MIN, DUEL_TIMEOUT_MS, duelPot } from '../../shared/extras.ts';
 import { SPAWN, WORLD } from '../../shared/world.ts';
-import { CIRCUIT_ZONE } from '../../shared/cars.ts';
+import { CIRCUIT_ZONE, carOf } from '../../shared/cars.ts';
+import { Race } from './race.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -14,7 +15,8 @@ import { Blackjack, Hilo, Keno, Mines, Plinko, Slots, Tower, VideoPoker } from '
 import { Baccarat, Crash, Craps, DragonTiger, HorseRace, MoneyWheel, Roulette } from './games/rounds.ts';
 import { Holdem } from './games/holdem.ts';
 import type { GameId } from '../../shared/world.ts';
-import { GAME_UNLOCK, lockedMsg, maxBet } from '../../shared/limits.ts';
+import { GAME_UNLOCK, GIFT_FEE, botDailyCap, giftDailyCap, lockedMsg, maxBet } from '../../shared/limits.ts';
+import { kstDate } from '../../shared/progress.ts';
 
 const COLORS = ['#e8604c', '#4c9be8', '#5cc98a', '#e8b84c', '#a66be0', '#e86bb4', '#4cd0d0', '#9aa3ad'];
 const REACTIONS = ['🎉', '😭', '😎', '🤑', '😱', '👏', '🔥', '💀'];
@@ -55,6 +57,8 @@ export interface GameHost {
   onlineIds(): string[];
   /** 이 사람이 한 판에 걸 수 있는 최대 칩 (레벨 제한) */
   betCap(playerId: string): number;
+  /** 봇에게서 딴 칩을 하루 한도 안에서 허락받는다. 허락된 만큼 돌려준다 */
+  botWin(playerId: string, amount: number): number;
 }
 
 export class Room implements GameHost {
@@ -84,7 +88,26 @@ export class Room implements GameHost {
       const g = f(this.hostFor(id));
       this.games.set(g.id, g);
     }
+    this.race = new Race({
+      spend: (pid, n) => this.spend(pid, n),
+      credit: (pid, n) => this.credit(pid, n),
+      refund: (pid, n) => this.refund(pid, n),
+      broadcast: (msg) => this.broadcast(msg),
+      sendTo: (pid, msg) => this.sendTo(pid, msg),
+      system: (text) => this.system(text),
+      nameOf: (pid) => this.nameOf(pid),
+      carOf: (pid) => carOf(this.members.get(pid)?.look.equipped.car),
+      betCap: (pid) => this.betCap(pid),
+      onPrize: (pid, prize, fee, place) => {
+        const m = this.members.get(pid);
+        if (m) this.onRace(m.accountId, prize, fee, place);
+      },
+    });
   }
+
+  readonly race: Race;
+  /** 레이스 상금을 받았을 때 (시즌 점수·업적) */
+  onRace: (accountId: number, prize: number, fee: number, place: number) => void = () => {};
 
   /** 게임마다 따로 주는 창구: 칩을 걸고 받을 때 어느 게임인지 기록한다 */
   private hostFor(game: GameId): GameHost {
@@ -95,6 +118,7 @@ export class Room implements GameHost {
     return {
       broadcast: (msg) => this.broadcast(msg),
       system: (text) => this.system(text),
+      botWin: (pid, amount) => this.botWin(pid, amount),
       spend: (pid, amount) => {
         // 레벨 제한: 안 열린 게임, 한도를 넘는 베팅은 거절하고 이유를 남긴다 (홀덤 바이인은 한도 제외)
         const lv = this.members.get(pid)?.level ?? 1;
@@ -201,6 +225,7 @@ export class Room implements GameHost {
       games: this.gameStates(member.id),
     });
     this.broadcast({ t: 'playerJoined', player: this.info(member) }, member.id);
+    if (this.race.view()) this.send(member, { t: 'race', race: this.race.view() });
     this.system(`${nickname}님이 들어왔어요`);
     return member;
   }
@@ -211,6 +236,7 @@ export class Room implements GameHost {
     if (!m || !m.ws || (ws && m.ws !== ws)) return;
     m.ws = null;
     for (const g of this.games.values()) g.leave?.(id);
+    this.race.leave(id);
     this.broadcast({ t: 'playerLeft', id });
     this.system(`${m.nickname}님이 나갔어요`);
   }
@@ -250,6 +276,21 @@ export class Room implements GameHost {
         this.broadcast({ t: 'phone', id, open: m.phone }, id);
         return;
       }
+      case 'race:open':
+        fail(this.race.open(id, Number(msg.fee)));
+        return;
+      case 'race:join':
+        fail(this.race.join(id));
+        return;
+      case 'race:leave':
+        this.race.leave(id);
+        return;
+      case 'race:lap':
+        this.race.lap(id, Number(msg.lap));
+        return;
+      case 'race:finish':
+        fail(this.race.finish(id, Number(msg.ms)));
+        return;
       case 'duel:ask':
         fail(this.askDuel(m, String(msg.to), msg.amount));
         return;
@@ -266,15 +307,22 @@ export class Room implements GameHost {
         const amount = msg.amount;
         if (!to?.ws || to.id === id) return fail('받을 사람이 없어요') || undefined;
         if (!Number.isInteger(amount) || amount <= 0) return fail('금액이 잘못됐어요') || undefined;
+        // 수수료 10%, 하루에 보낼 수 있는 양에 한도 (다른 계정으로 칩을 몰아주지 못하게)
+        if (m.chips < amount) return fail('칩이 부족해요') || undefined;
+        const cap = giftDailyCap(m.level);
+        const left = cap - this.store.dayCapUsed(m.accountId, 'gift', kstDate());
+        if (amount > left) return fail(`선물은 하루 ${cap.toLocaleString()}칩까지예요 · 오늘 ${Math.max(0, left).toLocaleString()}칩 남았어요`) || undefined;
         if (!this.spend(id, amount)) return fail('칩이 부족해요') || undefined;
-        this.credit(to.id, amount);
-        this.system(`🎁 ${m.nickname}님이 ${to.nickname}님에게 ${amount.toLocaleString()}칩을 선물했어요`);
+        this.store.useDayCap(m.accountId, 'gift', amount, cap, kstDate());
+        const got = Math.floor(amount * (1 - GIFT_FEE));
+        this.credit(to.id, got);
+        this.system(`🎁 ${m.nickname}님이 ${to.nickname}님에게 ${got.toLocaleString()}칩을 선물했어요`);
         return;
       }
       case 'refill': {
         if (m.chips >= 10) return fail('칩이 10개 미만일 때만 리필할 수 있어요') || undefined;
         const wait = (lastRefill.get(m.accountId) ?? 0) + REFILL_COOLDOWN_MS - Date.now();
-        if (wait > 0) return fail(`리필은 10분에 한 번이에요 · ${Math.ceil(wait / 60000)}분 뒤에 다시 받을 수 있어요`) || undefined;
+        if (wait > 0) return fail(`리필은 ${REFILL_COOLDOWN_MS / 60_000}분에 한 번이에요 · ${Math.ceil(wait / 60000)}분 뒤에 다시 받을 수 있어요`) || undefined;
         lastRefill.set(m.accountId, Date.now());
         this.credit(id, REFILL_CHIPS - m.chips);
         this.system(`${m.nickname}님이 칩을 리필했어요`);
@@ -386,6 +434,12 @@ export class Room implements GameHost {
     return maxBet(this.members.get(playerId)?.level ?? 1);
   }
 
+  botWin(playerId: string, amount: number): number {
+    const m = this.members.get(playerId);
+    if (!m || amount <= 0) return Math.max(0, amount);
+    return this.store.useDayCap(m.accountId, 'bot', amount, botDailyCap(m.level), kstDate());
+  }
+
   // 칩은 항상 DB에서 원자적으로 바꾼다. 같은 계정이 다른 방에 있어도 잔액이 꼬이지 않는다.
   spend(playerId: string, amount: number): boolean {
     const m = this.members.get(playerId);
@@ -465,6 +519,7 @@ export class Room implements GameHost {
   }
 
   dispose() {
+    this.race.dispose();
     this.sicbo.dispose();
     for (const g of this.games.values()) g.dispose();
   }
