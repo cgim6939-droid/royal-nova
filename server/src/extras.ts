@@ -103,6 +103,12 @@ export class Extras {
     });
   }
 
+  onLap(accountId: number) {
+    this.update(accountId, (s) => {
+      s.laps = (s.laps ?? 0) + 1;
+    });
+  }
+
   /** 대결이 끝났을 때: 이긴 사람은 순이익, 진 사람은 건 칩만큼 시즌 점수 */
   onDuel(winnerId: number, loserId: number, amount: number, pot: number) {
     const season = seasonOf();

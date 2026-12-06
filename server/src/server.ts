@@ -15,6 +15,7 @@ import { Room } from './room.ts';
 import { Progress } from './progress.ts';
 import type { ProgressEvent } from '../../shared/progress.ts';
 import { Extras } from './extras.ts';
+import { carOf, minLapMs } from '../../shared/cars.ts';
 import { seasonEndsIn, seasonOf } from '../../shared/extras.ts';
 import { initPhysics } from './physics/dice.ts';
 
@@ -100,6 +101,12 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     }
   };
   paySeasons();
+  const sendLaps = (c: Conn, last?: number, record?: boolean) => {
+    if (!c.account) return;
+    const me = c.account.id;
+    const top = store.lapTop(10).map((r) => ({ nickname: r.nickname, ms: r.ms, car: r.car, me: r.id === me }));
+    send(c, { t: 'laps', top, best: store.bestLap(me), last, record });
+  };
   const seasonTimer = setInterval(paySeasons, 10 * 60_000);
   const progressTimer = setInterval(() => {
     for (const id of dirty) {
@@ -331,6 +338,21 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       case 'daily:claim':
         if (!fail(progress.claimDaily(c.account.id))) extras.onDaily(c.account.id, progress.info(c.account.id).daily.streak);
         return;
+      case 'lap:top':
+        sendLaps(c);
+        return;
+      case 'lap': {
+        const id = c.account.id;
+        const ms = Math.floor(Number(msg.ms));
+        const car = carOf(store.profile(id).look.equipped.car);
+        // 차 성능으로 불가능한 기록은 버린다
+        if (!Number.isFinite(ms) || ms < minLapMs(car) || ms > 600_000) return;
+        const record = store.addLap(id, ms, car.id);
+        extras.onLap(id);
+        if (record) c.room?.system(`🏁 ${c.account.nickname}님 노바 서킷 개인 최고 ${(ms / 1000).toFixed(2)}초 (${car.name})`);
+        sendLaps(c, ms, record);
+        return;
+      }
       case 'spin:free': {
         const r = extras.freeSpin(c.account.id);
         if (typeof r === 'string') return void fail(r);

@@ -81,6 +81,7 @@ export class AccountStore {
         score INTEGER NOT NULL,
         PRIMARY KEY (account_id, season)
       );
+      CREATE TABLE IF NOT EXISTS laps (account_id INTEGER PRIMARY KEY, ms INTEGER NOT NULL, car TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS season_paid (season INTEGER PRIMARY KEY, paid_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS market (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -470,6 +471,22 @@ export class AccountStore {
     this.db
       .prepare('INSERT INTO season (account_id, season, score) VALUES (?, ?, ?) ON CONFLICT(account_id, season) DO UPDATE SET score = score + excluded.score')
       .run(accountId, season, delta);
+  }
+
+  /** 랩 기록. 개인 최고면 true */
+  addLap(accountId: number, ms: number, car: string): boolean {
+    const r = this.db.prepare('SELECT ms FROM laps WHERE account_id = ?').get(accountId) as { ms: number } | undefined;
+    if (r && r.ms <= ms) return false;
+    this.db.prepare('INSERT INTO laps (account_id, ms, car, at) VALUES (?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET ms = excluded.ms, car = excluded.car, at = excluded.at').run(accountId, ms, car, Date.now());
+    return true;
+  }
+
+  lapTop(limit = 10): { id: number; nickname: string; ms: number; car: string }[] {
+    return this.db.prepare('SELECT l.account_id AS id, a.nickname, l.ms, l.car FROM laps l JOIN accounts a ON a.id = l.account_id ORDER BY l.ms, l.at LIMIT ?').all(limit) as { id: number; nickname: string; ms: number; car: string }[];
+  }
+
+  bestLap(accountId: number): number {
+    return (this.db.prepare('SELECT ms FROM laps WHERE account_id = ?').get(accountId) as { ms: number } | undefined)?.ms ?? 0;
   }
 
   seasonTop(season: number, limit = 30): { id: number; nickname: string; score: number }[] {

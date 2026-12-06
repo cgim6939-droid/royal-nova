@@ -9,9 +9,9 @@ import type { Listing } from './boxes.ts';
 
 export const MAX_PLAYERS = 8;
 export const START_CHIPS = 1000;
-export const REFILL_CHIPS = 500;
+export const REFILL_CHIPS = 300;
 /** 리필은 이 시간에 한 번 */
-export const REFILL_COOLDOWN_MS = 10 * 60 * 1000;
+export const REFILL_COOLDOWN_MS = 20 * 60 * 1000;
 
 export interface PlayerInfo {
   id: string;
@@ -24,7 +24,12 @@ export interface PlayerInfo {
   look: Look;
   phone: boolean;
   level: number;
+  /** 차를 타고 있으면 true (어떤 차인지는 look.equipped.car) */
+  drive?: boolean;
 }
+
+/** 노바 서킷 최고 랩 */
+export interface LapRow { nickname: string; ms: number; car: string; me: boolean }
 
 export interface AccountInfo {
   username: string;
@@ -154,7 +159,9 @@ export type ClientMsg =
   | { t: 'phone'; open: boolean }
   // 방 안
   | { t: 'room:leave' }
-  | { t: 'move'; x: number; z: number; rotY: number; moving: boolean }
+  | { t: 'move'; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
+  | { t: 'lap'; ms: number }
+  | { t: 'lap:top' }
   | { t: 'chat'; text: string }
   | { t: 'gift'; to: string; amount: number }
   | { t: 'refill' }
@@ -197,7 +204,8 @@ export type ServerMsg =
   | { t: 'error'; message: string }
   | { t: 'playerJoined'; player: PlayerInfo }
   | { t: 'playerLeft'; id: string }
-  | { t: 'moved'; id: string; x: number; z: number; rotY: number; moving: boolean }
+  | { t: 'moved'; id: string; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
+  | { t: 'laps'; top: LapRow[]; best: number; last?: number; record?: boolean }
   | { t: 'chips'; id: string; chips: number }
   | { t: 'progress'; p: ProgressInfo; events?: ProgressEvent[] }
   | { t: 'level'; id: string; level: number }

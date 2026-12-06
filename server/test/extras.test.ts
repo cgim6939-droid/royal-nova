@@ -160,13 +160,36 @@ test('대결: 신청 → 수락 → 둘 다 걸고 이긴 쪽이 판돈, 거절�
   assert.notEqual(res.a.roll, res.b.roll);
   assert.equal(res.pot, 190);
   assert.equal(res.winner, res.a.roll > res.b.roll ? res.a.id : res.b.id);
-  // 칩: 이긴 쪽 1000 - 100 + 190, 진 쪽 900 (업적 '결투의 맛' 300칩은 이긴 쪽에 따로)
+  // 칩: 이긴 쪽 1000 - 100 + 190, 진 쪽 900 (업적 '결투의 맛' 150칩은 이긴 쪽에 따로)
   await new Promise((r) => setTimeout(r, 200));
   a.send({ t: 'lobby:ranking' });
   const rk = (await a.next('ranking')).ranking;
   const total = rk.chips.reduce((t, x) => t + x.value, 0);
-  assert.equal(total, 1000 + 1000 - 200 + 190 + 300);
+  assert.equal(total, 1000 + 1000 - 200 + 190 + 150);
   assert.ok(rk.season.length >= 1 && rk.season[0].value === 90);
   a.close();
   b.close();
+});
+
+test('노바 서킷 랩: 차 성능으로 불가능한 기록은 버리고, 개인 최고면 방에 알린다', async () => {
+  const c = await new Client().open();
+  c.send({ t: 'auth:register', username: 'racer', password: 'pw1234', nickname: '레이서' });
+  await c.next('auth:ok');
+  c.send({ t: 'lobby:create', options: { name: '서킷', maxPlayers: 4, password: '' } });
+  await c.next('welcome');
+  // 렌터카(13m/s)로 1초 랩은 불가능 → 무시
+  c.send({ t: 'lap', ms: 1000 });
+  c.send({ t: 'lap', ms: 20_000 });
+  const first = await c.next('laps');
+  assert.equal(first.last, 20_000);
+  assert.equal(first.record, true);
+  assert.equal(first.best, 20_000);
+  assert.equal(first.top[0].nickname, '레이서');
+  await c.next('system'); // 입장 알림
+  assert.match((await c.next('system')).text, /개인 최고 20\.00초/);
+  c.send({ t: 'lap', ms: 25_000 });
+  const slower = await c.next('laps');
+  assert.equal(slower.record, false);
+  assert.equal(slower.best, 20_000);
+  c.close();
 });

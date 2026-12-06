@@ -5,6 +5,8 @@ import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Look } from '../../../shared/look.ts';
 import { ITEM_BY_ID } from '../../../shared/items.ts';
 import { EMOJI_EMOTE, Figure } from './figure.ts';
+import { carOf } from '../../../shared/cars.ts';
+import { carModel } from './car3d.ts';
 
 export class Avatar {
   readonly root = new THREE.Group();
@@ -28,6 +30,7 @@ export class Avatar {
   constructor(name: string, look: Look, isMe: boolean, level = 1) {
     this.figure = new Figure(look);
     this.root.add(this.figure.root);
+    this.carId = look.equipped.car ?? 'rental';
 
     const tag = document.createElement('div');
     tag.className = 'nametag' + (isMe ? ' me' : '');
@@ -67,6 +70,31 @@ export class Avatar {
   setLook(look: Look) {
     this.figure.setLook(look);
     this.setTrophy(look);
+    this.carId = look.equipped.car ?? 'rental';
+    // 타고 있는 동안 차를 바꾸면 바로 바꿔 탄다
+    if (this.car && this.car.userData.carId !== carOf(this.carId).id) this.setDrive(false), this.setDrive(true);
+  }
+
+  private carId = 'rental';
+  private car: THREE.Group | null = null;
+  get driving() {
+    return !!this.car;
+  }
+  /** 차에 타기/내리기: 타면 몸을 숨기고 그 자리에 장착한 차(없으면 렌터카)를 둔다 */
+  setDrive(on: boolean) {
+    if (on === !!this.car) return;
+    if (on) {
+      const def = carOf(this.carId);
+      this.car = carModel(def);
+      this.car.userData.carId = def.id;
+      this.root.add(this.car);
+      this.figure.root.visible = false;
+    } else if (this.car) {
+      this.root.remove(this.car);
+      this.car.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.car = null;
+      this.figure.root.visible = true;
+    }
   }
 
   /** 자랑템: 이름표 오른쪽에 아이콘 */

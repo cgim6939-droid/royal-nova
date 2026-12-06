@@ -1,5 +1,6 @@
 // 카지노 밖: 밤의 광장, 네온 간판이 달린 건물 정면, 전구 차양, 레드카펫, 야자수, 분수, 지나가는 차, 도시 야경.
 
+import { CIRCUIT_GATE, CIRCUIT_ZONE } from '../../../shared/cars.ts';
 import * as THREE from 'three';
 import { softBox } from './soft.ts';
 import { ENTRANCE, FACADE_DEPTH, FOUNTAINS, HALL, LAMPS, PALMS, ROPE, WORLD } from '../../../shared/world.ts';
@@ -44,15 +45,17 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   for (let x = -120; x < 120; x += 6) add(root, flat(2.6, 0.18, glow('#f2d16b', 0.8)), x, 0.004, 43);
   // 연석과 철제 펜스
   add(root, new THREE.Mesh(softBox(240, 0.18, 0.4), new THREE.MeshStandardMaterial({ color: '#3a3a42', roughness: 0.8 })), 0, 0.09, WORLD.maxZ + 1.4);
-  for (let x = WORLD.minX; x <= WORLD.maxX; x += 2) {
+  // 길가 펜스는 동쪽 서킷 끝까지
+  for (let x = WORLD.minX; x <= CIRCUIT_ZONE.maxX; x += 2) {
     add(root, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 8), blackMetal), x, 0.5, WORLD.maxZ + 0.6);
   }
-  add(root, new THREE.Mesh(softBox(WORLD.maxX - WORLD.minX, 0.06, 0.06), gold), 0, 1, WORLD.maxZ + 0.6);
-  // 광장 양옆 화단 벽
-  for (const s of [-1, 1]) {
-    const hedge = new THREE.Mesh(softBox(1.2, 1.2, WORLD.maxZ - front + 1), new THREE.MeshStandardMaterial({ color: '#17361f', roughness: 0.9 }));
-    add(root, hedge, s * (WORLD.maxX + 0.6), 0.6, (front + WORLD.maxZ) / 2);
-  }
+  add(root, new THREE.Mesh(softBox(CIRCUIT_ZONE.maxX - WORLD.minX, 0.06, 0.06), gold), (CIRCUIT_ZONE.maxX + WORLD.minX) / 2, 1, WORLD.maxZ + 0.6);
+  // 광장 양옆 화단 벽 (동쪽은 서킷 입구만큼 뚫림)
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: '#17361f', roughness: 0.9 });
+  const hedge = (x: number, z0: number, z1: number) => add(root, new THREE.Mesh(softBox(1.2, 1.2, z1 - z0), hedgeMat), x, 0.6, (z0 + z1) / 2);
+  hedge(WORLD.minX - 0.6, front - 0.5, WORLD.maxZ + 0.5);
+  hedge(WORLD.maxX + 0.6, front - 0.5, CIRCUIT_GATE.z0);
+  hedge(WORLD.maxX + 0.6, CIRCUIT_GATE.z1, WORLD.maxZ + 0.5);
 
   // ── 건물 몸체 ──
   const bodyMat = new THREE.MeshStandardMaterial({ color: '#121018', roughness: 0.5, metalness: 0.4 });
@@ -234,8 +237,8 @@ export function buildExterior(scene: THREE.Scene): Exterior {
 
   // ── 도시 야경 ──
   skyline(root);
-  // ── 옆 건물 (광장 좌우) ──
-  for (const s of [-1, 1]) {
+  // ── 옆 건물 (광장 서쪽. 동쪽은 노바 서킷) ──
+  for (const s of [-1]) {
     const tex = windowsTexture(6, 16);
     tex.repeat.set(2, 2);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -366,7 +369,8 @@ function skyline(root: THREE.Group) {
     b.userData.noShadow = true;
     // 길 건너편 (앞) 과 양옆 뒤쪽
     const ring = i < 30;
-    const x = ring ? -150 + i * 10.5 + Math.random() * 4 : (i % 2 ? 1 : -1) * (70 + Math.random() * 60);
+    // 동쪽은 서킷 너머로 밀어 둔다
+    const x = ring ? -150 + i * 10.5 + Math.random() * 4 : i % 2 ? 140 + Math.random() * 50 : -(70 + Math.random() * 60);
     const z = ring ? 62 + Math.random() * 50 : -40 + Math.random() * 80;
     add(root, b, x, h / 2, z);
     if (Math.random() < 0.4) {

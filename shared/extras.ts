@@ -64,13 +64,13 @@ export const seasonEndsIn = (now = Date.now()) => {
 };
 
 /** 시즌 점수 = 그 주에 게임·대결로 번 순이익 (홀덤 제외). 시즌이 끝나면 순위대로 보상 */
-export const SEASON_REWARDS = [50_000, 20_000, 10_000, 5_000, 5_000, 3_000, 3_000, 2_000, 2_000, 2_000];
+export const SEASON_REWARDS = [25_000, 10_000, 5_000, 3_000, 3_000, 2_000, 2_000, 1_000, 1_000, 1_000];
 /** 1위에게 주는 비매품 자랑템 */
 export const SEASON_TROPHY = 'season_champ';
 
 // ───────── 업적 ─────────
 
-export type StatKey = 'bets' | 'wins' | 'bigwin' | 'games' | 'boxes' | 'blackdia' | 'level' | 'duelwins' | 'sales' | 'streak' | 'spins';
+export type StatKey = 'bets' | 'wins' | 'bigwin' | 'games' | 'boxes' | 'blackdia' | 'level' | 'duelwins' | 'sales' | 'streak' | 'spins' | 'laps';
 export type Stats = Partial<Record<StatKey, number>> & { gameList?: string[] };
 
 export interface AchvDef {
@@ -84,25 +84,27 @@ export interface AchvDef {
 }
 
 export const ACHIEVEMENTS: AchvDef[] = [
-  { id: 'first_bet', name: '첫 발걸음', icon: '👣', desc: '처음으로 칩을 걸기', stat: 'bets', target: 1, reward: 100 },
-  { id: 'bets100', name: '단골손님', icon: '🪑', desc: '100번 베팅하기', stat: 'bets', target: 100, reward: 500 },
-  { id: 'bets1000', name: '카지노 주민', icon: '🏠', desc: '1,000번 베팅하기', stat: 'bets', target: 1000, reward: 3000 },
-  { id: 'wins50', name: '감 잡았다', icon: '🍀', desc: '50번 당첨되기', stat: 'wins', target: 50, reward: 500 },
-  { id: 'big1k', name: '쏠쏠하다', icon: '💵', desc: '한 번에 1,000칩 받기', stat: 'bigwin', target: 1000, reward: 500 },
-  { id: 'big10k', name: '잭팟 냄새', icon: '💰', desc: '한 번에 1만 칩 받기', stat: 'bigwin', target: 10_000, reward: 2000 },
-  { id: 'big100k', name: '전설의 한 방', icon: '🌋', desc: '한 번에 10만 칩 받기', stat: 'bigwin', target: 100_000, reward: 10_000 },
-  { id: 'games5', name: '탐험가', icon: '🧭', desc: '서로 다른 게임 5가지 해 보기', stat: 'games', target: 5, reward: 500 },
-  { id: 'games17', name: '올라운더', icon: '🎯', desc: '17가지 게임을 모두 해 보기', stat: 'games', target: 17, reward: 5000 },
-  { id: 'box10', name: '언박싱', icon: '📦', desc: '랜덤 박스 10개 열기', stat: 'boxes', target: 10, reward: 300 },
-  { id: 'box100', name: '박스 중독', icon: '🎁', desc: '랜덤 박스 100개 열기', stat: 'boxes', target: 100, reward: 1500 },
-  { id: 'blackdia', name: '2,000분의 1', icon: '🖤', desc: '블랙 다이아 뽑기', stat: 'blackdia', target: 1, reward: 5000 },
-  { id: 'lv10', name: '하이롤러', icon: '🎩', desc: 'Lv.10 달성', stat: 'level', target: 10, reward: 1000 },
-  { id: 'lv30', name: '큰손', icon: '🐋', desc: 'Lv.30 달성', stat: 'level', target: 30, reward: 10_000 },
-  { id: 'duel1', name: '결투의 맛', icon: '⚔️', desc: '대결에서 처음 이기기', stat: 'duelwins', target: 1, reward: 300 },
-  { id: 'duel10', name: '결투왕', icon: '🗡️', desc: '대결 10번 이기기', stat: 'duelwins', target: 10, reward: 2000 },
-  { id: 'sale1', name: '장사꾼', icon: '🏪', desc: '장터에서 처음 팔기', stat: 'sales', target: 1, reward: 300 },
-  { id: 'sale20', name: '큰손 상인', icon: '🧾', desc: '장터에서 20번 팔기', stat: 'sales', target: 20, reward: 2000 },
-  { id: 'streak7', name: '개근상', icon: '📅', desc: '7일 연속 출석', stat: 'streak', target: 7, reward: 1500 },
-  { id: 'spin7', name: '뽑기 습관', icon: '🎡', desc: '무료 뽑기 7번 돌리기', stat: 'spins', target: 7, reward: 300 },
+  { id: 'first_bet', name: '첫 발걸음', icon: '👣', desc: '처음으로 칩을 걸기', stat: 'bets', target: 1, reward: 50 },
+  { id: 'bets100', name: '단골손님', icon: '🪑', desc: '100번 베팅하기', stat: 'bets', target: 100, reward: 250 },
+  { id: 'bets1000', name: '카지노 주민', icon: '🏠', desc: '1,000번 베팅하기', stat: 'bets', target: 1000, reward: 1500 },
+  { id: 'wins50', name: '감 잡았다', icon: '🍀', desc: '50번 당첨되기', stat: 'wins', target: 50, reward: 250 },
+  { id: 'big1k', name: '쏠쏠하다', icon: '💵', desc: '한 번에 1,000칩 받기', stat: 'bigwin', target: 1000, reward: 250 },
+  { id: 'big10k', name: '잭팟 냄새', icon: '💰', desc: '한 번에 1만 칩 받기', stat: 'bigwin', target: 10_000, reward: 1000 },
+  { id: 'big100k', name: '전설의 한 방', icon: '🌋', desc: '한 번에 10만 칩 받기', stat: 'bigwin', target: 100_000, reward: 5000 },
+  { id: 'games5', name: '탐험가', icon: '🧭', desc: '서로 다른 게임 5가지 해 보기', stat: 'games', target: 5, reward: 250 },
+  { id: 'games17', name: '올라운더', icon: '🎯', desc: '17가지 게임을 모두 해 보기', stat: 'games', target: 17, reward: 2500 },
+  { id: 'box10', name: '언박싱', icon: '📦', desc: '랜덤 박스 10개 열기', stat: 'boxes', target: 10, reward: 150 },
+  { id: 'box100', name: '박스 중독', icon: '🎁', desc: '랜덤 박스 100개 열기', stat: 'boxes', target: 100, reward: 750 },
+  { id: 'blackdia', name: '2,000분의 1', icon: '🖤', desc: '블랙 다이아 뽑기', stat: 'blackdia', target: 1, reward: 2500 },
+  { id: 'lv10', name: '하이롤러', icon: '🎩', desc: 'Lv.10 달성', stat: 'level', target: 10, reward: 500 },
+  { id: 'lv30', name: '큰손', icon: '🐋', desc: 'Lv.30 달성', stat: 'level', target: 30, reward: 5000 },
+  { id: 'duel1', name: '결투의 맛', icon: '⚔️', desc: '대결에서 처음 이기기', stat: 'duelwins', target: 1, reward: 150 },
+  { id: 'duel10', name: '결투왕', icon: '🗡️', desc: '대결 10번 이기기', stat: 'duelwins', target: 10, reward: 1000 },
+  { id: 'sale1', name: '장사꾼', icon: '🏪', desc: '장터에서 처음 팔기', stat: 'sales', target: 1, reward: 150 },
+  { id: 'sale20', name: '큰손 상인', icon: '🧾', desc: '장터에서 20번 팔기', stat: 'sales', target: 20, reward: 1000 },
+  { id: 'streak7', name: '개근상', icon: '📅', desc: '7일 연속 출석', stat: 'streak', target: 7, reward: 750 },
+  { id: 'spin7', name: '뽑기 습관', icon: '🎡', desc: '무료 뽑기 7번 돌리기', stat: 'spins', target: 7, reward: 150 },
+  { id: 'lap1', name: '첫 드라이브', icon: '🏁', desc: '노바 서킷 한 바퀴 돌기', stat: 'laps', target: 1, reward: 150 },
+  { id: 'lap50', name: '서킷 단골', icon: '🏎️', desc: '노바 서킷 50바퀴', stat: 'laps', target: 50, reward: 1500 },
 ];
 export const ACHV_BY_ID: Record<string, AchvDef> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

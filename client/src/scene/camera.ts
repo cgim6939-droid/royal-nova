@@ -109,6 +109,20 @@ export class CameraRig {
     }
   }
 
+  /** 운전 중: 차 뒤로 멀리 물러나 차가 보는 쪽을 따라 돈다 */
+  private walkDist = 5;
+  setDriving(on: boolean) {
+    if (on) {
+      this.walkDist = this.distGoal;
+      this.distGoal = Math.min(MAX_DIST, 9);
+    } else this.distGoal = this.walkDist;
+  }
+  chase(heading: number, dt: number) {
+    let d = heading - this.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw += d * (1 - Math.exp(-3.5 * dt));
+  }
+
   /** 테이블 모드에서 따라갈 지점 (null이면 테이블 전체 보기) */
   setFocus(p: THREE.Vector3 | null) {
     if (this.table) this.table.focus = p ? p.clone() : null;

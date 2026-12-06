@@ -27,6 +27,8 @@ import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
 import { DuelUi } from './ui/duel.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
+import { CIRCUIT, CIRCUIT_ZONE, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
+import { HALL as HALL_BOX, FACADE_DEPTH } from '../../shared/world.ts';
 
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.6;
@@ -72,6 +74,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     players.get(p.id)?.avatar.dispose();
     const avatar = new Avatar(p.nickname, p.look, p.id === welcome.you, p.level ?? 1);
     avatar.setPhone(p.phone);
+    if (p.drive) avatar.setDrive(true);
     avatar.root.position.set(p.x, 0, p.z);
     avatar.root.rotation.y = p.rotY;
     avatar.target = { x: p.x, z: p.z, rotY: p.rotY };
@@ -213,7 +216,38 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     interact: () => nearest && enterTable(nearest),
     escape: () => leaveTable(),
   });
-  hud.onPrompt = () => nearest && enterTable(nearest);
+  hud.onPrompt = () => (nearest ? enterTable(nearest) : canDriveHere() && toggleDrive());
+
+  // ───────── 자동차 ─────────
+  // 밖(광장·노바 서킷)에서 C 키로 타고 내린다. 광장은 사람이 다니니 천천히, 서킷 트랙 밖 잔디는 느리게.
+  let driving = false;
+  let carSpeed = 0;
+  const lap = { start: 0, w: false, e: false, prevX: 0, best: 0 };
+  const plazaZ = HALL_BOX.maxZ + FACADE_DEPTH + 1.2;
+  const canDriveHere = () => !atTable && (me.info.z > plazaZ || me.info.x > CIRCUIT_ZONE.minX);
+  const driveHud = document.createElement('div');
+  driveHud.className = 'drive-hud hidden';
+  document.body.appendChild(driveHud);
+  const toggleDrive = (on = !driving) => {
+    if (on && !canDriveHere()) return hud.toast('차는 밖(광장·노바 서킷)에서만 탈 수 있어요', 'bad');
+    driving = on;
+    carSpeed = 0;
+    lap.start = 0;
+    me.avatar.setDrive(on);
+    rig.setDriving(on);
+    driveHud.classList.toggle('hidden', !on);
+    if (on) {
+      sfx.chip();
+      hud.toast(`🚗 ${carOf(profile.account?.look.equipped.car).name} 탑승! W·S 가속/브레이크, A·D 핸들, C 내리기`, 'big');
+      net.send({ t: 'lap:top' });
+    }
+  };
+  addEventListener('keydown', (e) => {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || e.repeat || hud.typing) return;
+    if (e.code === 'KeyC') toggleDrive();
+  });
+  net.send({ t: 'lap:top' }); // 서킷 기록판 채우기
   if (isMobile) $('help').classList.add('hidden');
 
   // ───────── 폰 · 가방 · 꾸미기 ─────────
@@ -300,6 +334,12 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const handle = (msg: ServerMsg) => {
     if (duel.handle(msg)) return;
     switch (msg.t) {
+      case 'laps':
+        world.circuit.setBoard(msg.top);
+        lap.best = msg.best;
+        if (msg.last) hud.toast(`🏁 랩 ${(msg.last / 1000).toFixed(2)}초${msg.record ? ' · 개인 최고 기록!' : ''}`, msg.record ? 'big' : undefined);
+        if (msg.record) sfx.win(2);
+        break;
       case 'slot:spin':
         // 내 것은 슬롯 화면이 따로 알린다
         if (msg.id !== welcome.you) dispatchEvent(new CustomEvent('casino:slot3d', { detail: { grid: msg.grid, won: msg.won, who: msg.id } }));
@@ -319,6 +359,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         if (!p || msg.id === welcome.you) break;
         p.avatar.pushSnapshot(msg.x, msg.z, msg.rotY);
         p.avatar.moving = msg.moving;
+        p.avatar.setDrive(!!msg.drive);
         p.info.x = msg.x;
         p.info.z = msg.z;
         break;
@@ -415,7 +456,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   timer.connect(document);
   const fwd = new THREE.Vector3();
   let sendTimer = 0;
-  let lastSent = { x: NaN, z: NaN, rotY: NaN, moving: false };
+  let lastSent = { x: NaN, z: NaN, rotY: NaN, moving: false, drive: false };
   let facing = me.info.rotY;
 
   setLoading(1, '입장! ✨');
@@ -431,31 +472,78 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
     // 내 아바타 이동: 카메라가 보는 방향 기준
     const mv = hud.typing ? { x: 0, y: 0, run: false } : input.poll();
-    rig.forward(fwd);
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-    const dir = new THREE.Vector3().addScaledVector(right, mv.x).addScaledVector(fwd, mv.y);
-    const mag = Math.min(1, dir.length());
-    const speed = (mv.run ? RUN_SPEED : WALK_SPEED) * mag;
-    if (mag > 0.01) dir.normalize();
-    const pos = physics.move(dir.x * speed * dt, dir.z * speed * dt, dt);
-    const moving = speed > 0.1;
-    if (moving) facing = lerpAngle(facing, Math.atan2(-dir.x, -dir.z), 1 - Math.exp(-12 * dt));
     const prevX = me.avatar.root.position.x, prevZ = me.avatar.root.position.z;
-    me.avatar.root.position.set(pos.x, Math.max(0, pos.y), pos.z);
-    // 벽에 막히면 실제로 간 만큼만 걷는다
-    const actualSpeed = dt > 0 ? Math.min(speed, Math.hypot(pos.x - prevX, pos.z - prevZ) / dt) : 0;
-    me.avatar.root.rotation.y = facing;
-    me.avatar.animate(dt, actualSpeed);
+    let pos: { x: number; y: number; z: number };
+    let moving: boolean;
+    if (driving) {
+      const car = carOf(profile.account?.look.equipped.car);
+      const inZone = prevX > CIRCUIT_ZONE.minX;
+      let vmax = car.speed;
+      if (!inZone) vmax = Math.min(vmax, 9);
+      else if (!onTrack(prevX, prevZ)) vmax *= 0.45;
+      const thr = mv.y;
+      if (thr > 0.05) carSpeed += car.accel * thr * dt;
+      else if (thr < -0.05) carSpeed += (carSpeed > 0.5 ? -car.accel * 2.2 : -car.accel * 0.6) * -thr * dt;
+      else carSpeed -= Math.sign(carSpeed) * Math.min(Math.abs(carSpeed), 3 * dt);
+      if (carSpeed > vmax) carSpeed = Math.max(vmax, carSpeed - 14 * dt);
+      carSpeed = Math.max(carSpeed, -5);
+      // 핸들: 빠를수록 덜 꺾이고, 후진하면 반대로
+      const grip = Math.min(1, Math.abs(carSpeed) / 5) * (1.9 - Math.min(0.8, Math.abs(carSpeed) / 40));
+      facing -= mv.x * grip * Math.sign(carSpeed) * dt;
+      let dx = -Math.sin(facing) * carSpeed * dt, dz = -Math.cos(facing) * carSpeed * dt;
+      const want = Math.hypot(dx, dz);
+      // 차로는 건물 안에 못 들어간다
+      if (prevX + dx < CIRCUIT_ZONE.minX && prevZ + dz < plazaZ) dz = Math.max(dz, plazaZ - prevZ);
+      pos = physics.move(dx, dz, dt);
+      const got = Math.hypot(pos.x - prevX, pos.z - prevZ);
+      if (want > 0.02 && got < want * 0.6) carSpeed *= 0.4; // 쾅
+      me.avatar.root.position.set(pos.x, Math.max(0, pos.y), pos.z);
+      me.avatar.root.rotation.y = facing;
+      me.avatar.animate(dt, 0);
+      rig.chase(facing, dt);
+      moving = Math.abs(carSpeed) > 0.3;
+      // 랩: 서쪽·동쪽 끝을 다 돌고 출발선을 지나면 한 바퀴
+      const { x0, x1, r, half } = CIRCUIT;
+      if (Math.abs(circuitOffset(pos.x, pos.z)) < half + 2) {
+        if (pos.x < x0 - r * 0.6) lap.w = true;
+        if (pos.x > x1 + r * 0.6) lap.e = true;
+      }
+      if ((lap.prevX - START_X) * (pos.x - START_X) < 0 && pos.z > r - half - 1.5 && pos.z < r + half + 1.5) {
+        const t = performance.now();
+        if (lap.start && lap.w && lap.e) net.send({ t: 'lap', ms: Math.round(t - lap.start) });
+        lap.start = t;
+        lap.w = lap.e = false;
+      }
+      lap.prevX = pos.x;
+      const kmh = Math.round(Math.abs(carSpeed) * 3.6);
+      const cur = lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
+      driveHud.innerHTML = `<b>${kmh}</b><small>km/h</small><div>🏁 ${cur}${lap.best ? ` · 최고 ${(lap.best / 1000).toFixed(2)}초` : ''}</div>`;
+    } else {
+      rig.forward(fwd);
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const dir = new THREE.Vector3().addScaledVector(right, mv.x).addScaledVector(fwd, mv.y);
+      const mag = Math.min(1, dir.length());
+      const speed = (mv.run ? RUN_SPEED : WALK_SPEED) * mag;
+      if (mag > 0.01) dir.normalize();
+      pos = physics.move(dir.x * speed * dt, dir.z * speed * dt, dt);
+      moving = speed > 0.1;
+      if (moving) facing = lerpAngle(facing, Math.atan2(-dir.x, -dir.z), 1 - Math.exp(-12 * dt));
+      me.avatar.root.position.set(pos.x, Math.max(0, pos.y), pos.z);
+      // 벽에 막히면 실제로 간 만큼만 걷는다
+      const actualSpeed = dt > 0 ? Math.min(speed, Math.hypot(pos.x - prevX, pos.z - prevZ) / dt) : 0;
+      me.avatar.root.rotation.y = facing;
+      me.avatar.animate(dt, actualSpeed);
+    }
     me.info.x = pos.x;
     me.info.z = pos.z;
 
     sendTimer += dt;
     if (sendTimer >= 1 / SEND_HZ) {
       sendTimer = 0;
-      const changed = Math.abs(pos.x - lastSent.x) > 0.01 || Math.abs(pos.z - lastSent.z) > 0.01 || Math.abs(facing - lastSent.rotY) > 0.02 || moving !== lastSent.moving;
+      const changed = Math.abs(pos.x - lastSent.x) > 0.01 || Math.abs(pos.z - lastSent.z) > 0.01 || Math.abs(facing - lastSent.rotY) > 0.02 || moving !== lastSent.moving || driving !== lastSent.drive;
       if (changed) {
-        lastSent = { x: pos.x, z: pos.z, rotY: facing, moving };
-        net.send({ t: 'move', x: round(pos.x), z: round(pos.z), rotY: round(facing), moving });
+        lastSent = { x: pos.x, z: pos.z, rotY: facing, moving, drive: driving };
+        net.send({ t: 'move', x: round(pos.x), z: round(pos.z), rotY: round(facing), moving, drive: driving });
       }
     }
 
@@ -464,19 +552,24 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     // 가까운 테이블 안내
     if (!atTable) {
       nearest = null;
-      let best = INTERACT_DISTANCE;
-      for (const t of TABLES) {
-        const d = distanceToTable(t, pos.x, pos.z);
-        if (d < best) { best = d; nearest = t; }
+      if (driving) {
+        hud.setPrompt(`${isMobile ? '탭해서' : 'C ·'} 차에서 내리기`);
+      } else {
+        let best = INTERACT_DISTANCE;
+        for (const t of TABLES) {
+          const d = distanceToTable(t, pos.x, pos.z);
+          if (d < best) { best = d; nearest = t; }
+        }
+        if (nearest) {
+          const need = GAME_UNLOCK[nearest.game];
+          const locked = myLevel() < need;
+          hud.setPrompt(
+            locked ? `🔒 ${nearest.name} · Lv.${need}부터` : nearest.open ? `${isMobile ? '탭해서' : 'E ·'} ${nearest.name} 하기` : `${nearest.name} · 곧 오픈`,
+            !nearest.open || locked,
+          );
+        } else if (canDriveHere()) hud.setPrompt(`${isMobile ? '탭해서' : 'C ·'} 🚗 차 타기`);
+        else hud.setPrompt(null);
       }
-      if (nearest) {
-        const need = GAME_UNLOCK[nearest.game];
-        const locked = myLevel() < need;
-        hud.setPrompt(
-          locked ? `🔒 ${nearest.name} · Lv.${need}부터` : nearest.open ? `${isMobile ? '탭해서' : 'E ·'} ${nearest.name} 하기` : `${nearest.name} · 곧 오픈`,
-          !nearest.open || locked,
-        );
-      } else hud.setPrompt(null);
     }
 
     rig.update(dt, me.avatar.root.position);

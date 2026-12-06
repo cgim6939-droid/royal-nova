@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { attachSlotScreens } from './slotScreens.ts';
+import { buildCircuit, type Circuit } from './circuit.ts';
 import { softBox } from './soft.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -44,6 +45,8 @@ export interface World {
   /** 게임별 테이블 루트 (테이블 로컬 좌표의 기준) */
   tables: Map<GameId, THREE.Group>;
   models: Map<string, THREE.Group>;
+  /** 광장 동쪽 노바 서킷 (기록판 갱신) */
+  circuit: Circuit;
   /** 블룸 포함 렌더 */
   render(camera: THREE.Camera): void;
   resize(w: number, h: number): void;
@@ -98,6 +101,8 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
   const models = await loadModels();
   const interior = buildInterior(scene);
   const exterior = buildExterior(scene);
+  const circuit = buildCircuit(scene);
+  bakeStatic(circuit.root);
 
   const tables = new Map<GameId, THREE.Group>();
   for (const spot of TABLES) {
@@ -143,6 +148,7 @@ export async function createWorld(container: HTMLElement, level: QualityLevel = 
     renderer,
     tables,
     models,
+    circuit,
     render(camera) {
       renderPass.camera = camera;
       if (q.shadows && frame++ % q.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;

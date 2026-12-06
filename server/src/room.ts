@@ -4,6 +4,7 @@ import type { WebSocket } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DUEL_MIN, DUEL_TIMEOUT_MS, duelPot } from '../../shared/extras.ts';
 import { SPAWN, WORLD } from '../../shared/world.ts';
+import { CIRCUIT_ZONE } from '../../shared/cars.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -35,6 +36,7 @@ interface Member {
   look: Look;
   phone: boolean;
   level: number;
+  drive?: boolean;
 }
 
 /** 게임 테이블이 방에 요청할 수 있는 것들 */
@@ -154,7 +156,7 @@ export class Room implements GameHost {
   }
 
   private info(m: Member): PlayerInfo {
-    return { id: m.id, nickname: m.nickname, chips: m.chips, color: m.color, x: m.x, z: m.z, rotY: m.rotY, look: m.look, phone: m.phone, level: m.level };
+    return { id: m.id, nickname: m.nickname, chips: m.chips, color: m.color, x: m.x, z: m.z, rotY: m.rotY, look: m.look, phone: m.phone, level: m.level, drive: m.drive };
   }
 
   join(ws: WebSocket, accountId: number, nickname: string, look: Look, level = 1): Member | string {
@@ -227,10 +229,11 @@ export class Room implements GameHost {
     switch (msg.t) {
       case 'move': {
         if (![msg.x, msg.z, msg.rotY].every(Number.isFinite)) return;
-        m.x = clamp(msg.x, WORLD.minX, WORLD.maxX);
-        m.z = clamp(msg.z, WORLD.minZ, WORLD.maxZ);
+        m.x = clamp(msg.x, WORLD.minX, CIRCUIT_ZONE.maxX);
+        m.z = clamp(msg.z, Math.min(WORLD.minZ, CIRCUIT_ZONE.minZ), WORLD.maxZ);
         m.rotY = msg.rotY;
-        this.broadcast({ t: 'moved', id, x: m.x, z: m.z, rotY: m.rotY, moving: !!msg.moving }, id);
+        m.drive = !!msg.drive;
+        this.broadcast({ t: 'moved', id, x: m.x, z: m.z, rotY: m.rotY, moving: !!msg.moving, drive: m.drive }, id);
         return;
       }
       case 'chat': {

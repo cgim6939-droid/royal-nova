@@ -16,9 +16,9 @@ export interface ItemDef {
 }
 
 export const SLOT_LABEL: Record<Slot, string> = {
-  outfit: '옷', hat: '모자', glasses: '안경', neck: '목걸이', watch: '시계', back: '등', trophy: '자랑템',
+  outfit: '옷', hat: '모자', glasses: '안경', neck: '목걸이', watch: '시계', back: '등', trophy: '자랑템', car: '차',
 };
-export const SLOTS: Slot[] = ['outfit', 'hat', 'glasses', 'neck', 'watch', 'back', 'trophy'];
+export const SLOTS: Slot[] = ['outfit', 'hat', 'glasses', 'neck', 'watch', 'back', 'trophy', 'car'];
 
 const c = 'common' as const, r = 'rare' as const, e = 'epic' as const, l = 'legendary' as const;
 
@@ -83,6 +83,12 @@ export const ITEMS: ItemDef[] = [
   { id: 'island', name: '개인 섬', slot: 'trophy', price: 30_000_000, emoji: '🏝️', desc: '지도에 내 이름', rarity: l },
   { id: 'collector', name: '수집왕 배지', slot: 'trophy', price: 0, emoji: '📜', desc: '랜덤 박스 도감을 다 채웠다', rarity: l, hidden: true },
   { id: 'season_champ', name: '시즌 챔피언 메달', slot: 'trophy', price: 0, emoji: '🥇', desc: '주간 시즌 1위', rarity: l, hidden: true },
+  // 차 (장착하면 밖에서 C 키로 탄다. 성능은 shared/cars.ts)
+  { id: 'car_sedan', name: '패밀리 세단', slot: 'car', price: 8_000, emoji: '🚗', desc: '최고 61km/h · 무난하다', rarity: c },
+  { id: 'car_suv', name: '블랙 SUV', slot: 'car', price: 25_000, emoji: '🚙', desc: '최고 68km/h · 묵직한 존재감', rarity: c },
+  { id: 'car_sport', name: '레드 스포츠카', slot: 'car', price: 90_000, emoji: '🏎️', desc: '최고 86km/h · 코너가 즐겁다', rarity: r },
+  { id: 'car_super', name: '골드 슈퍼카', slot: 'car', price: 400_000, emoji: '🚘', desc: '최고 108km/h · 서킷의 주인공', rarity: e },
+  { id: 'car_hyper', name: '네온 하이퍼카', slot: 'car', price: 3_000_000, emoji: '🛸', desc: '최고 133km/h · 빛이 남는다', rarity: l },
   { id: 'nova_trophy', name: '로열 노바 트로피', slot: 'trophy', price: 100_000_000, emoji: '🏆', desc: '진짜 끝판왕만', rarity: l },
 ];
 

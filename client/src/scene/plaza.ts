@@ -123,7 +123,7 @@ export function buildPlaza(root: THREE.Group) {
     ['CRASH', '🚀 터지기 전에!', '#9b6bff'],
     ['ROYAL NOVA', '★ OPEN 24H ★', '#ffcf3a'],
   ] as const;
-  for (const s of [-1, 1]) {
+  for (const s of [-1]) {
     const cv = document.createElement('canvas');
     cv.width = 512;
     cv.height = 768;
