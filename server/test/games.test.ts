@@ -471,3 +471,83 @@ test('윷놀이: 모집 중 나가면 환불, 진행 중 기권하면 남은 사
     mock.timers.reset();
   }
 });
+
+test('윷놀이: 황금칸이면 한 번 더, 함정칸이면 처음으로', async () => {
+  const { Yut } = await import('../src/games/yut.ts');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { host } = fakeHost(['a', 'b']);
+    const g = new Yut(host);
+    g.action('a', 'open', { fee: 0 });
+    g.action('b', 'join', {});
+    g.action('a', 'start', {});
+    const s0 = g.state();
+    assert.ok(s0.gold >= 0 && s0.trap >= 0 && s0.gold !== s0.trap);
+    const raw = g as unknown as { gold: number; trap: number; pending: number[]; canThrow: boolean; turn: number; seats: { pid: string; pieces: number[] }[] };
+    const who = raw.seats[raw.turn].pid;
+    // 황금칸: 집에서 도(1) → 1번 칸
+    raw.gold = 1;
+    raw.trap = 3;
+    raw.pending = [1, 2];
+    raw.canThrow = false;
+    assert.equal(g.action(who, 'move', { piece: 0, k: 0 }), null);
+    assert.equal(g.state().canThrow, true);
+    // 함정칸: 1번에서 개(2) → 3번 칸 → 처음으로
+    raw.canThrow = false;
+    assert.equal(g.action(who, 'move', { piece: 0, k: 0 }), null);
+    assert.equal(raw.seats.find((s) => s.pid === who)!.pieces[0], -1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('황금 칩 러시: 예고 → 칩 → 줍기, 순간 이동은 못 줍는다', async () => {
+  const { GoldRush } = await import('../src/goldrush.ts');
+  const { goldSpots, goldSpotFree, GOLD } = await import('../../shared/goldrush.ts');
+  // 자리는 장애물·테이블을 피하고 서로 떨어져 있다
+  let r = 7;
+  const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const spots = goldSpots(9, rnd);
+  assert.equal(spots.length, 9);
+  for (const [x, z] of spots) assert.ok(goldSpotFree(x, z));
+
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const msgs: ServerMsg[] = [];
+    const chips = new Map<string, number>();
+    const g = new GoldRush({
+      broadcast: (m) => msgs.push(m), sendTo: () => {}, system: () => {}, nameOf: (p) => p, onlineCount: () => 2,
+      credit: (p, n) => chips.set(p, (chips.get(p) ?? 0) + n),
+    }, { firstMs: 1000, everyMs: 60_000 });
+    mock.timers.tick(1000);
+    assert.equal((msgs.at(-1) as Extract<ServerMsg, { t: 'gold' }>).phase, 'warn');
+    mock.timers.tick(GOLD.warnMs);
+    const live = msgs.at(-1) as Extract<ServerMsg, { t: 'gold' }>;
+    assert.equal(live.phase, 'live');
+    assert.equal(live.coins.length, 5);
+    assert.equal(live.coins.filter((c) => c.big).length, 1);
+    const [c1, c2] = live.coins;
+    // a: 멀리서 순간 이동 → 못 줍는다
+    g.moved('a', c1.x + 30, c1.z);
+    mock.timers.tick(100);
+    g.moved('a', c1.x, c1.z);
+    assert.equal(chips.get('a'), undefined);
+    // 다음 이동(제자리)에서는 줍는다
+    mock.timers.tick(100);
+    g.moved('a', c1.x + 0.2, c1.z);
+    assert.equal(chips.get('a'), c1.value);
+    // b: 걸어서 다가와 줍기
+    g.moved('b', c2.x + 2, c2.z);
+    mock.timers.tick(400);
+    g.moved('b', c2.x + 0.5, c2.z);
+    assert.equal(chips.get('b'), c2.value);
+    assert.equal(msgs.filter((m) => m.t === 'gold:take').length, 2);
+    mock.timers.tick(GOLD.liveMs);
+    const end = msgs.at(-1) as Extract<ServerMsg, { t: 'gold' }>;
+    assert.equal(end.phase, 'end');
+    assert.equal(end.board?.length, 2);
+    g.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});

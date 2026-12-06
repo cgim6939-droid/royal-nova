@@ -14,7 +14,12 @@ export const YUT = {
   lobbyMs: 90_000,
   cut: 0.05,
   fees: [0, 100, 500, 1000, 5000],
+  /** 윷가락이 멍석 밖으로 떨어지는 '낙': 그 던지기는 무효 */
+  nak: 0.05,
 } as const;
+
+/** 판마다 무작위로 정하는 특수 칸 후보 (출발·모서리·방은 뺀다) */
+export const SPECIAL_NODES = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28];
 
 export const HOME = -1;
 export const DONE = 99;
@@ -125,4 +130,7 @@ export interface YutView {
   winner: number | null;
   prize: number;
   log: string[];
+  /** 이번 판의 특수 칸: 🌟 황금칸(멈추면 한 번 더) · 💣 함정칸(멈추면 처음으로) */
+  gold: number;
+  trap: number;
 }

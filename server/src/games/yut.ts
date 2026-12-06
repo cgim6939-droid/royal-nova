@@ -2,7 +2,7 @@
 // 사람이 모자라면 봇을 앉힐 수 있다. 봇 몫의 상금은 봇 수익 하루 한도(host.botWin) 안에서만 받는다.
 // 윷·모가 나오거나 상대 말을 잡으면 한 번 더 던진다. 결과는 원하는 순서로 원하는 말에 쓴다.
 
-import { DONE, HOME, YUT, bonusThrow, dest, distLeft, movePath, throwSticks, THROW_NAME, type Throw, type YutView } from '../../../shared/yut.ts';
+import { DONE, HOME, SPECIAL_NODES, YUT, bonusThrow, dest, distLeft, movePath, throwSticks, THROW_NAME, type Throw, type YutView } from '../../../shared/yut.ts';
 import type { GameHost } from '../room.ts';
 import { rand, type GameModule } from './base.ts';
 
@@ -29,6 +29,8 @@ export class Yut implements GameModule {
   private winner: number | null = null;
   private prize = 0;
   private log: string[] = [];
+  private gold = -2;
+  private trap = -2;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(private host: GameHost) {}
@@ -41,6 +43,7 @@ export class Yut implements GameModule {
       turnLeft: this.phase === 'playing' && this.seats[this.turn]?.pid ? Math.max(0, this.turnEnds - Date.now()) : null,
       startsIn: this.phase === 'lobby' ? Math.max(0, this.lobbyEnds - Date.now()) : null,
       winner: this.winner, prize: this.prize, log: this.log.slice(-6),
+      gold: this.gold, trap: this.trap,
     };
   }
   private publish(event?: unknown) {
@@ -150,6 +153,7 @@ export class Yut implements GameModule {
     this.phase = 'idle';
     this.seats = [];
     this.hostPid = null;
+    this.gold = this.trap = -2;
     this.pending = [];
     this.canThrow = false;
     this.publish();
@@ -201,6 +205,10 @@ export class Yut implements GameModule {
     this.clearTimer();
     this.phase = 'playing';
     this.turn = Math.floor(rand() * this.seats.length);
+    // 특수 칸 두 개를 뽑는다 (서로 다른 칸)
+    const pool = [...SPECIAL_NODES];
+    this.gold = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+    this.trap = pool.splice(Math.floor(rand() * pool.length), 1)[0];
     this.say(`판 시작! ${this.seats[this.turn].name}부터`);
     this.host.system(`🎴 윷놀이 시작! ${this.seats.map((s) => s.name).join(' · ')}`);
     this.startTurn();
@@ -251,10 +259,26 @@ export class Yut implements GameModule {
   private doThrow(i: number): string | null {
     if (!this.canThrow) return '이제 말을 옮기세요';
     const { sticks, result } = throwSticks(rand);
+    this.turnEnds = Date.now() + YUT.turnMs;
+    if (rand() < YUT.nak) {
+      // 낙: 윷가락이 멍석 밖으로! 이 던지기는 무효 (앞서 나온 결과는 그대로 쓴다)
+      this.canThrow = false;
+      this.say(`😵 ${this.seats[i].name}: 낙! 윷이 멍석 밖으로`);
+      const ev = { kind: 'throw', seat: i, sticks, result: 0 };
+      if (!this.anyUsable(i)) {
+        this.pending = [];
+        this.publish(ev);
+        this.clearTimer();
+        this.timer = setTimeout(() => this.nextTurn(), 1800);
+        return null;
+      }
+      this.schedule();
+      this.publish(ev);
+      return null;
+    }
     this.pending.push(result);
     this.canThrow = bonusThrow(result);
     this.say(`${this.seats[i].name}: ${THROW_NAME[result]}${this.canThrow ? '! 한 번 더' : ''}`);
-    this.turnEnds = Date.now() + YUT.turnMs;
     const ev = { kind: 'throw', seat: i, sticks, result };
     if (!this.canThrow && !this.anyUsable(i)) {
       // 쓸 수 있는 결과가 없다 (말이 다 집에 있는데 빽도 등)
@@ -300,12 +324,25 @@ export class Yut implements GameModule {
         }
       }
     }
+    let special: 'gold' | 'trap' | null = null;
+    if (to === this.trap) {
+      // 함정칸: 잡을 건 잡고, 내 말(업힌 말까지)은 처음으로
+      for (const j of group) seat.pieces[j] = HOME;
+      special = 'trap';
+      this.say(`💣 ${seat.name}: 함정칸! 말이 처음으로${caught ? ' (잡기는 성공)' : ''}`);
+    }
     if (caught) {
       this.canThrow = true;
       this.say(`💥 ${seat.name}님이 말을 잡았어요! 한 번 더`);
+    } else if (to === this.gold) {
+      this.canThrow = true;
+      special = 'gold';
+      this.say(`🌟 ${seat.name}: 황금칸! 한 번 더`);
+    } else if (special) {
+      // 함정 메시지는 위에서
     } else if (to === DONE) this.say(`🏁 ${seat.name}: 말이 났어요${group.length > 1 ? ` (${group.length}개 함께)` : ''}`);
     else if (group.length > 1) this.say(`${seat.name}: 업어서 ${group.length}개 함께`);
-    const ev = { kind: 'move', seat: i, piece, from, to, caught, group };
+    const ev = { kind: 'move', seat: i, piece, from, to, caught, group, special };
     if (seat.pieces.every((p) => p === DONE)) {
       this.finish(i, ev);
       return null;
@@ -341,7 +378,10 @@ export class Yut implements GameModule {
         const group = from === HOME ? 1 : seat.pieces.filter((x) => x === from).length;
         let score = (distLeft(from === HOME ? HOME : from) - distLeft(to)) * 3 * group;
         if (to === DONE) score += 40 * group;
+        // 함정칸: 지금까지 간 거리를 다 잃는다
+        else if (to === this.trap) score = (distLeft(from === HOME ? HOME : from) - distLeft(HOME)) * 3 * group - 10;
         else {
+          if (to === this.gold) score += 22;
           for (const [oi, o] of this.seats.entries()) {
             if (oi === i || o.out) continue;
             const hits = o.pieces.filter((x) => x === to).length;

@@ -8,6 +8,7 @@ import { SPAWN, WORLD } from '../../shared/world.ts';
 import { CIRCUIT_ZONE, PARKING, carOf } from '../../shared/cars.ts';
 import type { RoomKind } from '../../shared/protocol.ts';
 import { Race } from './race.ts';
+import { GoldRush } from './goldrush.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -111,6 +112,18 @@ export class Room implements GameHost {
   }
 
   readonly race: Race;
+  /** 황금 칩 러시 (도박장 방만). 테스트·확인용으로 GOLD_FIRST_MS / GOLD_EVERY_MS 환경변수로 간격을 바꿀 수 있다 */
+  readonly gold = new GoldRush(
+    {
+      broadcast: (msg) => this.broadcast(msg),
+      sendTo: (pid, msg) => this.sendTo(pid, msg),
+      system: (text) => this.system(text),
+      credit: (pid, n) => this.credit(pid, n),
+      nameOf: (pid) => this.nameOf(pid),
+      onlineCount: () => (this.kind === 'casino' ? this.size : 0),
+    },
+    { firstMs: Number(process.env.GOLD_FIRST_MS) || undefined, everyMs: Number(process.env.GOLD_EVERY_MS) || undefined },
+  );
   /** 슬롯 잭팟 추첨 (server.ts 가 판돈을 관리한다) */
   onJackpot: (accountId: number, nickname: string, bet: number) => number = () => 0;
   kind: RoomKind = 'casino';
@@ -241,6 +254,7 @@ export class Room implements GameHost {
     });
     this.broadcast({ t: 'playerJoined', player: this.info(member) }, member.id);
     if (this.race.view()) this.send(member, { t: 'race', race: this.race.view() });
+    if (this.kind === 'casino') this.gold.sendState(member.id);
     this.system(`${nickname}님이 들어왔어요`);
     return member;
   }
@@ -252,6 +266,7 @@ export class Room implements GameHost {
     m.ws = null;
     for (const g of this.games.values()) g.leave?.(id);
     this.race.leave(id);
+    this.gold.leave(id);
     this.broadcast({ t: 'playerLeft', id });
     this.system(`${m.nickname}님이 나갔어요`);
   }
@@ -281,6 +296,7 @@ export class Room implements GameHost {
         m.rotY = msg.rotY;
         m.drive = !!msg.drive;
         this.broadcast({ t: 'moved', id, x: m.x, z: m.z, rotY: m.rotY, moving: !!msg.moving, drive: m.drive }, id);
+        if (this.kind === 'casino') this.gold.moved(id, m.x, m.z);
         return;
       }
       case 'chat': {
@@ -547,6 +563,7 @@ export class Room implements GameHost {
 
   dispose() {
     this.race.dispose();
+    this.gold.dispose();
     this.sicbo.dispose();
     for (const g of this.games.values()) g.dispose();
   }

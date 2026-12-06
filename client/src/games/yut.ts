@@ -16,7 +16,7 @@ const BOARD = 1.5 * (416 / 512);
 const TOP = TABLE_TOP_Y - 0.015;
 
 interface Token { mesh: THREE.Mesh; goal: THREE.Vector3 }
-interface Stick { mesh: THREE.Mesh; t: number; flat: boolean; x: number; z: number; spin: number }
+interface Stick { mesh: THREE.Mesh; t: number; flat: boolean; x: number; z: number; spin: number; off?: boolean }
 
 export class YutGame extends ClientGame {
   readonly id = 'yut' as const;
@@ -31,6 +31,8 @@ export class YutGame extends ClientGame {
   private els: Record<string, HTMLElement> = {};
   private tokens: Token[][] = [];
   private sticks: Stick[] = [];
+  /** 3D 판 위 특수 칸 표시 (황금·함정) */
+  private marks: THREE.Mesh[] = [];
 
   constructor(ctx: GameCtx) {
     super(ctx);
@@ -78,10 +80,19 @@ export class YutGame extends ClientGame {
     if (s.turnLeft !== null) this.turnEnds = performance.now() + s.turnLeft;
     if (s.startsIn !== null) this.startsAt = performance.now() + s.startsIn;
     if (this.sel >= s.pending.length) this.sel = 0;
-    const ev = e as { kind?: string; seat?: number; sticks?: boolean[]; result?: Throw; caught?: number; to?: number; prize?: number } | undefined;
+    const ev = e as { kind?: string; seat?: number; sticks?: boolean[]; result?: Throw | 0; caught?: number; to?: number; prize?: number; special?: 'gold' | 'trap' | null } | undefined;
     if (ev?.kind === 'throw') this.showThrow(ev.sticks!, ev.result!, ev.seat!);
     if (ev?.kind === 'move') {
-      if (ev.caught) {
+      if (ev.special === 'trap') {
+        sfx.boom();
+        if (this.open) this.ctx.toast(`💣 함정칸! ${s.seats[ev.seat!].name}님 말이 처음으로`, 'bad');
+      }
+      if (ev.special === 'gold') {
+        sfx.win(1);
+        if (this.open) this.ctx.toast(`🌟 황금칸! ${s.seats[ev.seat!].name}님 한 번 더`, 'big');
+      } else if (ev.special === 'trap') {
+        // 위에서 알림
+      } else if (ev.caught) {
         sfx.boom();
         if (this.open) this.ctx.toast(`💥 ${s.seats[ev.seat!].name}님이 말을 잡았어요!`, 'big');
       } else if (ev.to === DONE) sfx.coin();
@@ -225,6 +236,9 @@ export class YutGame extends ClientGame {
       parts.push(`<circle cx="${x}" cy="${y}" r="${BIG_NODES.includes(i) ? 4.4 : 2.8}" class="yb-node ${BIG_NODES.includes(i) ? 'big' : ''}"/>`);
     });
     parts.push(`<text x="${SV(0)[0]}" y="${SV(0)[1] + 1.4}" class="yb-start">출</text>`);
+    // 이번 판의 특수 칸
+    if (s && s.gold >= 0) parts.push(`<circle cx="${SV(s.gold)[0]}" cy="${SV(s.gold)[1]}" r="4" class="yb-gold"/><text x="${SV(s.gold)[0]}" y="${SV(s.gold)[1] + 1.5}" class="yb-sp">★</text>`);
+    if (s && s.trap >= 0) parts.push(`<circle cx="${SV(s.trap)[0]}" cy="${SV(s.trap)[1]}" r="4" class="yb-trap"/><text x="${SV(s.trap)[0]}" y="${SV(s.trap)[1] + 1.5}" class="yb-sp">✕</text>`);
     if (s && s.phase !== 'idle') {
       // 이동 미리보기: 내 차례에 고른 결과로 갈 수 있는 곳
       const mine = this.mySeat();
@@ -274,20 +288,29 @@ export class YutGame extends ClientGame {
     this.send('move', { piece, k: this.sel });
   }
 
-  private showThrow(sticks: boolean[], result: Throw, seat: number) {
+  private showThrow(sticks: boolean[], result: Throw | 0, seat: number) {
+    const nak = result === 0;
     sfx.dice(0.6);
     const e = this.els;
     if (e.sticks) {
       const is = e.sticks.querySelectorAll('i');
       is.forEach((el, i) => {
-        el.classList.remove('flat', 'roll');
+        el.classList.remove('flat', 'roll', 'nak');
         void (el as HTMLElement).offsetWidth;
-        el.classList.add('roll');
+        el.classList.add(nak && i % 2 ? 'nak' : 'roll');
         el.classList.toggle('flat', sticks[i]);
       });
       e.result.textContent = '';
       e.result.className = 'yut-result';
       setTimeout(() => {
+        if (result === 0) {
+          e.result.textContent = '낙!';
+          e.result.className = 'yut-result show rnak';
+          e.result.style.color = '';
+          sfx.boom();
+          if (this.open) this.ctx.toast(`😵 낙! ${this.s?.seats[seat]?.name ?? ''} 윷가락이 멍석 밖으로 떨어졌어요`, 'bad');
+          return;
+        }
         e.result.textContent = `${THROW_NAME[result]}${result === 4 || result === 5 ? '!' : ''}`;
         e.result.className = `yut-result show r${result < 0 ? 'b' : result}`;
         e.result.style.color = SEAT_COLORS[seat];
@@ -300,6 +323,12 @@ export class YutGame extends ClientGame {
       st.flat = sticks[i];
       st.x = (i - 1.5) * 0.12 + (Math.random() - 0.5) * 0.06;
       st.z = BOARD / 2 + 0.2 + (Math.random() - 0.5) * 0.06;
+      // 낙: 가락 두 개가 상 밖 바닥으로 튕겨 나간다
+      st.off = nak && i % 2 === 1;
+      if (st.off) {
+        st.x = (i - 1.5) * 0.5;
+        st.z = BOARD / 2 + 0.9;
+      }
       st.spin = (Math.random() - 0.5) * 0.8;
     });
   }
@@ -339,6 +368,20 @@ export class YutGame extends ClientGame {
         }),
       );
     }
+    // 특수 칸: 황금은 금빛, 함정은 붉게 빛나는 원판
+    if (!this.marks.length) {
+      for (const c of ['#ffcc33', '#ff3b3b']) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.006, 24), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, roughness: 0.4 }));
+        m.visible = false;
+        this.ctx.table.add(m);
+        this.marks.push(m);
+      }
+    }
+    [s?.gold ?? -2, s?.trap ?? -2].forEach((n, k) => {
+      const m = this.marks[k];
+      m.visible = !!s && s.phase !== 'idle' && n >= 0;
+      if (m.visible) m.position.set((NODE_POS[n][0] - 0.5) * BOARD, TOP + 0.004, (NODE_POS[n][1] - 0.5) * BOARD);
+    });
     const stack = new Map<number, number>();
     this.tokens.forEach((list, si) => {
       const seat = seats[si];
@@ -378,7 +421,8 @@ export class YutGame extends ClientGame {
       if (st.t >= 1) continue;
       st.t = Math.min(1, st.t + dt / 0.75);
       const k = st.t;
-      st.mesh.position.set(st.x, TOP + 0.012 + Math.sin(Math.PI * k) * 0.45, st.z);
+      const floorY = st.off ? -TOP + 0.012 : 0;
+      st.mesh.position.set(st.x, TOP + 0.012 + Math.sin(Math.PI * k) * 0.45 + floorY * k * k, st.z);
       st.mesh.rotation.set((1 - k) * 9 + (st.flat ? 0 : Math.PI), st.spin * k, (1 - k) * 4);
     }
     if (this.open) this.tickTexts();

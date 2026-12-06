@@ -1,4 +1,5 @@
 // 클라이언트 ↔ 서버 메시지 형식 (JSON over WebSocket)
+import type { GoldCoin } from './goldrush.ts';
 
 import type { DiceFrame } from './dice';
 import type { ProgressEvent, ProgressInfo } from './progress.ts';
@@ -226,6 +227,9 @@ export type ServerMsg =
   /** 잭팟 판돈이 바뀌었을 때 (몇 초에 한 번) */
   | { t: 'jackpot'; pool: number }
   | { t: 'jackpot:win'; name: string; amount: number; you: boolean }
+  /** 황금 칩 러시: warn = 곧 쏟아짐, live = 칩이 깔려 있음, end = 끝 (board = 이번 러시에서 주운 칩 순위). left 는 남은 ms */
+  | { t: 'gold'; phase: 'warn' | 'live' | 'end'; coins: GoldCoin[]; left: number; board?: { name: string; amount: number }[] }
+  | { t: 'gold:take'; coin: number; id: string; name: string; amount: number; big: boolean }
   | { t: 'race:grid'; x: number; z: number; rotY: number }
   | { t: 'race:result'; results: RaceResult[]; fee: number }
   | { t: 'raceStats'; me: RaceStatRow; top: RaceStatRow[]; room: RaceStatRow[] }

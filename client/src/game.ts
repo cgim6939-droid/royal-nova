@@ -30,6 +30,7 @@ import { DuelUi } from './ui/duel.ts';
 import { RaceUi } from './ui/race.ts';
 import { JackpotTicker } from './ui/jackpot.ts';
 import { Ghost } from './scene/ghost.ts';
+import { GoldRushView } from './scene/goldRush.ts';
 import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
 import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT, CIRCUIT_ZONE, DRIFT_BOOST_MS, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
@@ -230,6 +231,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const circuitMode = welcome.room.kind === 'circuit';
   // 도박장 방: 위쪽에 전체 잭팟 전광판, 내가 터뜨리면 폭죽
   if (!circuitMode) new JackpotTicker();
+  // 황금 칩 러시 (도박장 방): 칩 줍는 연출은 내 자리에서 터진다
+  const gold = new GoldRushView(world.scene, welcome.you, (t, k) => hud.toast(t, k), (pos, lv) => winFx.burst(pos, lv));
   profile.onJackpotWin((_n, amount, you) => you && celebrate(amount, 3));
   $('help').textContent = circuitMode
     ? 'W·S 가속/브레이크 · A·D 핸들 · Shift+핸들 드리프트 · ⚡패드 부스트 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
@@ -358,6 +361,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // ───────── 서버 메시지 ─────────
   const handle = (msg: ServerMsg) => {
     if (duel.handle(msg)) return;
+    if (gold.handle(msg)) return;
     switch (msg.t) {
       case 'race':
         race.stamp();
@@ -699,6 +703,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     const gameDt = Math.min(Math.max(rawDt, 0), 1);
     for (const g of games.values()) g.update(gameDt);
     winFx.update(dt);
+    gold.update(dt, me.avatar.root.position, rig.camera);
 
     // 먼 테이블 간판은 흐리게, 살롱 칸막이 너머 간판은 숨긴다 (아치 근처에서는 보이게)
     const camZ = rig.camera.position.z;
