@@ -1,6 +1,7 @@
 // 메뉴 화면 꾸미기: 떠다니는 칩·카드 무늬 배경, 게임 소개 띠, 등급, 랭킹 카드.
 
 import { TIERS, tierOf, type AccountInfo, type Ranking, type RankRow } from '../../../shared/protocol.ts';
+import { SEASON_REWARDS } from '../../../shared/extras.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -143,7 +144,7 @@ export function renderTier(account: AccountInfo) {
 
 // ───────── 랭킹 ─────────
 
-let rankKey: 'chips' | 'income' = 'chips';
+let rankKey: 'chips' | 'income' | 'season' = 'chips';
 let lastRanking: Ranking | null = null;
 
 export function setupRanking(request: () => void) {
@@ -164,13 +165,21 @@ export function renderRanking(r: Ranking) {
   lastRanking = r;
   $('menu-online').querySelector('b')!.textContent = String(r.online);
   $('menu-rank').textContent = r.myChipRank ? `${r.myChipRank}위` : '-';
-  const rows = rankKey === 'chips' ? r.chips : r.income;
-  const unit = rankKey === 'chips' ? '칩' : '/10초';
+  const rows = rankKey === 'chips' ? r.chips : rankKey === 'income' ? r.income : r.season;
+  const unit = rankKey === 'income' ? '/10초' : '칩';
+  // 시즌: 이번 주 게임·대결 순이익 순위, 일요일 밤 12시에 마감하고 상위 10명에게 보상
+  const bar = $('season-bar');
+  bar.classList.toggle('hidden', rankKey !== 'season');
+  if (rankKey === 'season') {
+    const h = Math.floor(r.seasonEndsIn / 3_600_000);
+    const left = h >= 24 ? `${Math.floor(h / 24)}일 ${h % 24}시간` : `${h}시간 ${Math.floor((r.seasonEndsIn % 3_600_000) / 60_000)}분`;
+    bar.innerHTML = `<b>시즌 ${r.seasonNo}</b> · 마감까지 ${left}<small>이번 주 순이익 순위 · 1위 ${short(SEASON_REWARDS[0])}칩 + 🥇 메달 · 10위까지 보상</small>`;
+  }
   const podium = $('rank-podium');
   const list = $('rank-list');
   if (rows.length === 0) {
     podium.innerHTML = '';
-    list.innerHTML = `<li class="empty-rank">${rankKey === 'income' ? '아직 사업을 하는 사람이 없어요.<br>폰에서 첫 사업을 시작해 보세요!' : '아직 아무도 없어요'}</li>`;
+    list.innerHTML = `<li class="empty-rank">${rankKey === 'income' ? '아직 사업을 하는 사람이 없어요.<br>폰에서 첫 사업을 시작해 보세요!' : rankKey === 'season' ? '이번 주에 칩을 번 사람이 아직 없어요.<br>먼저 1위를 차지해 보세요!' : '아직 아무도 없어요'}</li>`;
   } else {
     const order = [1, 0, 2].filter((i) => rows[i]);
     podium.innerHTML = order
@@ -186,12 +195,14 @@ export function renderRanking(r: Ranking) {
       .join('');
     list.innerHTML = rows.slice(3).map((x) => rowHtml(x, unit)).join('');
   }
-  const myRank = rankKey === 'chips' ? r.myChipRank : r.myIncomeRank;
-  $('rank-me').innerHTML = myRank
-    ? `내 순위 <b>${myRank}위</b> <span>/ ${r.total.toLocaleString()}명</span>`
-    : rankKey === 'income'
-      ? '사업을 시작하면 순위에 올라가요'
-      : '';
+  const myRank = rankKey === 'chips' ? r.myChipRank : rankKey === 'income' ? r.myIncomeRank : r.mySeasonRank;
+  $('rank-me').innerHTML = rankKey === 'season'
+    ? myRank ? `이번 주 내 순위 <b>${myRank}위</b> <span>· ${r.mySeasonScore >= 0 ? '+' : ''}${r.mySeasonScore.toLocaleString()}칩</span>` : `이번 주 내 순이익 <b>${r.mySeasonScore.toLocaleString()}칩</b> <span>· 플러스가 되면 순위에 올라가요</span>`
+    : myRank
+      ? `내 순위 <b>${myRank}위</b> <span>/ ${r.total.toLocaleString()}명</span>`
+      : rankKey === 'income'
+        ? '사업을 시작하면 순위에 올라가요'
+        : '';
 }
 
 function rowHtml(x: RankRow, unit: string) {

@@ -25,6 +25,7 @@ import type { Phone } from './ui/phone.ts';
 import { profile } from './ui/profile.ts';
 import { sfx } from './ui/sound.ts';
 import { GAME_UNLOCK } from '../../shared/limits.ts';
+import { DuelUi } from './ui/duel.ts';
 
 const WALK_SPEED = 3.2;
 const RUN_SPEED = 5.6;
@@ -60,6 +61,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   container.appendChild(labels.domElement);
 
   const hud = new Hud(net, welcome.you, welcome.room);
+  const duel = new DuelUi(net, welcome.you, (t, k) => hud.toast(t, k));
+  hud.onDuel = (p) => duel.ask(p);
   hud.onLeave = () => net.send({ t: 'room:leave' });
 
   // ───────── 플레이어 ─────────
@@ -294,6 +297,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
   // ───────── 서버 메시지 ─────────
   const handle = (msg: ServerMsg) => {
+    if (duel.handle(msg)) return;
     switch (msg.t) {
       case 'playerJoined':
         addPlayer(msg.player);

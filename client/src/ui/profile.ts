@@ -24,6 +24,18 @@ class ProfileStore {
   onMarket(fn: (notice?: string) => void) {
     this.marketListeners.add(fn);
   }
+  private spinListeners = new Set<(index: number, goods: string[]) => void>();
+  onSpin(fn: (index: number, goods: string[]) => void) {
+    this.spinListeners.add(fn);
+  }
+  /** 시즌 보상처럼 서버가 남겨 둔 알림. 화면이 하나라도 받으면 된다 */
+  private noticeListeners = new Set<(text: string) => void>();
+  private noticeBacklog: string[] = [];
+  onNotice(fn: (text: string) => void) {
+    this.noticeListeners.add(fn);
+    for (const t of this.noticeBacklog.splice(0)) fn(t);
+    return () => this.noticeListeners.delete(fn);
+  }
 
   set(a: AccountInfo) {
     this.account = a;
@@ -91,6 +103,13 @@ class ProfileStore {
         return false;
       case 'box:result':
         for (const fn of this.boxListeners) fn(msg.goods);
+        return true;
+      case 'spin:result':
+        for (const fn of this.spinListeners) fn(msg.index, msg.goods);
+        return true;
+      case 'notice':
+        if (this.noticeListeners.size) for (const fn of this.noticeListeners) fn(msg.text);
+        else this.noticeBacklog.push(msg.text);
         return true;
       case 'market':
         this.listings = msg.listings;

@@ -75,6 +75,13 @@ export class AccountStore {
         qty INTEGER NOT NULL,
         PRIMARY KEY (account_id, good)
       );
+      CREATE TABLE IF NOT EXISTS season (
+        account_id INTEGER NOT NULL,
+        season INTEGER NOT NULL,
+        score INTEGER NOT NULL,
+        PRIMARY KEY (account_id, season)
+      );
+      CREATE TABLE IF NOT EXISTS season_paid (season INTEGER PRIMARY KEY, paid_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS market (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         seller_id INTEGER NOT NULL,
@@ -96,6 +103,11 @@ export class AccountStore {
     add('daily', "TEXT NOT NULL DEFAULT '{}'");
     add('missions', "TEXT NOT NULL DEFAULT '{}'");
     add('collected', 'INTEGER NOT NULL DEFAULT 0');
+    // 재미 요소: 업적용 누적 기록, 받은 업적, 마지막 무료 뽑기 날짜, 접속하면 보여 줄 알림
+    add('stats', "TEXT NOT NULL DEFAULT '{}'");
+    add('achv', "TEXT NOT NULL DEFAULT '[]'");
+    add('freespin', "TEXT NOT NULL DEFAULT ''");
+    add('notices', "TEXT NOT NULL DEFAULT '[]'");
     // 서버 점검용으로 만들었던 테스트 계정 정리 (랭킹에 '점검'이 잔뜩 보이던 것)
     this.db.exec("DELETE FROM sessions WHERE account_id IN (SELECT id FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검')");
     this.db.exec("DELETE FROM accounts WHERE username LIKE 'probe%' AND nickname = '점검'");
@@ -417,6 +429,93 @@ export class AccountStore {
       this.db.prepare('UPDATE accounts SET inventory = ?, collected = 1 WHERE id = ?').run(JSON.stringify(inv), accountId);
       return null;
     });
+  }
+
+  // ───────── 업적 · 무료 뽑기 · 시즌 · 알림 ─────────
+
+  getExtras(accountId: number): { stats: Record<string, unknown>; achv: string[]; freespin: string } {
+    const r = this.db.prepare('SELECT stats, achv, freespin FROM accounts WHERE id = ?').get(accountId) as { stats: string; achv: string; freespin: string } | undefined;
+    return {
+      stats: ((r && safeJson(r.stats)) ?? {}) as Record<string, unknown>,
+      achv: ((r && safeJson(r.achv)) ?? []) as string[],
+      freespin: r?.freespin ?? '',
+    };
+  }
+
+  setStats(accountId: number, stats: unknown, achv: string[]) {
+    this.db.prepare('UPDATE accounts SET stats = ?, achv = ? WHERE id = ?').run(JSON.stringify(stats), JSON.stringify(achv), accountId);
+  }
+
+  /** 오늘 무료 뽑기를 했다고 적는다. 이미 했으면 false (동시에 두 번 눌러도 한 번만) */
+  markFreeSpin(accountId: number, today: string): boolean {
+    const r = this.db.prepare('UPDATE accounts SET freespin = ? WHERE id = ? AND freespin <> ?').run(today, accountId, today);
+    return Number(r.changes) > 0;
+  }
+
+  /** 수집품을 그냥 준다 (무료 뽑기 상품) */
+  grantBoxes(accountId: number, n: number): string[] {
+    return this.tx(() => {
+      const out: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const g = rollGood(randomInt(1_000_000) / 1_000_000);
+        this.addGood(accountId, g.id, 1);
+        out.push(g.id);
+      }
+      return out;
+    });
+  }
+
+  addSeasonScore(accountId: number, season: number, delta: number) {
+    if (!delta) return;
+    this.db
+      .prepare('INSERT INTO season (account_id, season, score) VALUES (?, ?, ?) ON CONFLICT(account_id, season) DO UPDATE SET score = score + excluded.score')
+      .run(accountId, season, delta);
+  }
+
+  seasonTop(season: number, limit = 30): { id: number; nickname: string; score: number }[] {
+    return this.db
+      .prepare('SELECT s.account_id AS id, a.nickname, s.score FROM season s JOIN accounts a ON a.id = s.account_id WHERE s.season = ? AND s.score > 0 ORDER BY s.score DESC, s.account_id LIMIT ?')
+      .all(season, limit) as { id: number; nickname: string; score: number }[];
+  }
+
+  seasonRank(accountId: number, season: number): { rank: number; score: number } {
+    const me = this.db.prepare('SELECT score FROM season WHERE account_id = ? AND season = ?').get(accountId, season) as { score: number } | undefined;
+    if (!me || me.score <= 0) return { rank: 0, score: me?.score ?? 0 };
+    const r = this.db.prepare('SELECT COUNT(*) AS n FROM season WHERE season = ? AND (score > ? OR (score = ? AND account_id < ?))').get(season, me.score, me.score, accountId) as { n: number };
+    return { rank: r.n + 1, score: me.score };
+  }
+
+  /** 끝난 시즌 중 아직 보상을 안 준 것들 */
+  unpaidSeasons(before: number): number[] {
+    const rows = this.db.prepare('SELECT DISTINCT season FROM season WHERE season < ? AND season NOT IN (SELECT season FROM season_paid)').all(before) as { season: number }[];
+    return rows.map((r) => r.season).sort((a, b) => a - b);
+  }
+
+  markSeasonPaid(season: number): boolean {
+    const r = this.db.prepare('INSERT OR IGNORE INTO season_paid (season, paid_at) VALUES (?, ?)').run(season, Date.now());
+    return Number(r.changes) > 0;
+  }
+
+  /** 접속하지 않은 사람에게도 남겨 두는 알림 (시즌 보상 등) */
+  pushNotice(accountId: number, text: string) {
+    const r = this.db.prepare('SELECT notices FROM accounts WHERE id = ?').get(accountId) as { notices: string } | undefined;
+    const list = ((r && safeJson(r.notices)) ?? []) as string[];
+    list.push(text);
+    this.db.prepare('UPDATE accounts SET notices = ? WHERE id = ?').run(JSON.stringify(list.slice(-10)), accountId);
+  }
+
+  takeNotices(accountId: number): string[] {
+    return this.tx(() => {
+      const r = this.db.prepare('SELECT notices FROM accounts WHERE id = ?').get(accountId) as { notices: string } | undefined;
+      this.db.prepare("UPDATE accounts SET notices = '[]' WHERE id = ?").run(accountId);
+      return ((r && safeJson(r.notices)) ?? []) as string[];
+    });
+  }
+
+  grantItem(accountId: number, itemId: string) {
+    const inv = this.profile(accountId).inventory;
+    if (inv.includes(itemId)) return;
+    this.db.prepare('UPDATE accounts SET inventory = ? WHERE id = ?').run(JSON.stringify([...inv, itemId]), accountId);
   }
 
   /** 마지막으로 접속해 있던 시각 (오프라인 수익 계산용) */

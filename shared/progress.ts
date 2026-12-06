@@ -164,4 +164,5 @@ export interface ProgressInfo {
 export type ProgressEvent =
   | { kind: 'levelup'; level: number; reward: number; title?: string }
   | { kind: 'mission'; text: string }
-  | { kind: 'claimed'; amount: number; xp: number; what: string };
+  | { kind: 'claimed'; amount: number; xp: number; what: string }
+  | { kind: 'achv'; name: string; icon: string; reward: number };

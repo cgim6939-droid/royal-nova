@@ -100,7 +100,11 @@ export function playProgressEvents(events: ProgressEvent[], toast: (text: string
       toast(`✅ 미션 완료! "${e.text}" · 📋 미션에서 보상 받기`, 'big');
       sfx.coin();
     } else if (e.kind === 'claimed') {
-      celebrate(e.amount, e.amount >= 5000 ? 2 : 1, e.what);
+      if (e.amount > 0) celebrate(e.amount, e.amount >= 5000 ? 2 : 1, e.what);
+      else toast(`✨ ${e.what}`);
+    } else if (e.kind === 'achv') {
+      toast(`🏅 업적 달성! ${e.icon} ${e.name} · +${fmt(e.reward)}칩`, 'big');
+      celebrate(e.reward, e.reward >= 5000 ? 2 : 1, `업적 「${e.name}」`);
     }
   }
   const ups = events.filter((e): e is Extract<ProgressEvent, { kind: 'levelup' }> => e.kind === 'levelup');

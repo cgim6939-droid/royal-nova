@@ -131,6 +131,15 @@ export class Progress {
     this.notify(accountId, events, paid);
   }
 
+  /** 무료 뽑기 등으로 경험치만 줄 때 */
+  grantXp(accountId: number, amount: number) {
+    const s = this.load(accountId);
+    const events: ProgressEvent[] = [{ kind: 'claimed', amount: 0, xp: amount, what: `경험치 +${amount}` }];
+    const paid = this.addXp(accountId, s, amount, events);
+    this.save(accountId, s);
+    this.notify(accountId, events, paid);
+  }
+
   /** 폰에서 사업을 사거나 올렸을 때 */
   onBusiness(accountId: number) {
     const s = this.load(accountId);

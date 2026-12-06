@@ -1082,3 +1082,60 @@ button.wide { width: 100%; padding: 11px; border-radius: 14px; flex: none; }
 .good .g-val { font-size: 10px; color: var(--muted); }
 .good .g-lock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 13px; font-style: normal;
   font-size: 26px; font-weight: 900; color: rgba(255, 255, 255, .4); background: #15111c; z-index: 1; }
+
+/* ───── 무료 뽑기 ───── */
+.app-icon i { position: relative; }
+.app-badge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #ff3b5c;
+  color: #fff; font-size: 10px; font-style: normal; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #0d0b12; }
+.wheel-wrap { position: relative; width: 250px; height: 250px; margin: 10px auto 4px; flex: none; }
+.wheel { position: absolute; inset: 0; border-radius: 50%; border: 6px solid #c9a24a;
+  box-shadow: 0 0 0 2px #5a4416, 0 10px 30px rgba(0, 0, 0, .55), inset 0 0 26px rgba(0, 0, 0, .45); }
+.wheel .wl { position: absolute; left: 50%; top: 50%; width: 56px; margin: -18px 0 0 -28px; display: flex; flex-direction: column; align-items: center;
+  font-size: 15px; line-height: 1.1; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+.wheel .wl b { font-size: 11px; color: #fff; font-weight: 800; white-space: nowrap; }
+.wheel-hub { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f6e27a, #b8860b 70%); color: #2a1d05; font-weight: 900; font-size: 12px; letter-spacing: .08em;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0, 0, 0, .5); }
+.wheel-pin { position: absolute; left: 50%; top: -8px; transform: translateX(-50%); z-index: 2; width: 0; height: 0;
+  border-left: 13px solid transparent; border-right: 13px solid transparent; border-top: 26px solid #f6e27a; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .6)); }
+.spin-won { text-align: center; font-size: 15px; animation: rvin .45s cubic-bezier(.2, 1.4, .4, 1) both; flex: none; }
+.spin-won b { color: var(--gold-hi); }
+.spin-goods { font-size: 20px; margin-top: 4px; letter-spacing: 2px; }
+.spin-btn { font-size: 15px; font-weight: 900; padding: 13px; }
+
+/* ───── 업적 ───── */
+.achv-list { display: flex; flex-direction: column; gap: 6px; }
+.achv { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 13px; background: rgba(255, 255, 255, .04); }
+.achv.done { background: linear-gradient(135deg, rgba(212, 175, 55, .16), rgba(212, 175, 55, .04)); border: 1px solid rgba(212, 175, 55, .35); }
+.a-icon { font-size: 24px; width: 30px; text-align: center; flex: none; }
+.achv:not(.done) .a-icon { opacity: .45; font-size: 18px; }
+.a-body { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.a-body b { font-size: 13px; }
+.a-body small { font-size: 11px; color: var(--muted); }
+.a-bar { height: 4px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; margin-top: 3px; }
+.a-bar i { display: block; height: 100%; background: var(--gold-grad); }
+.a-prog { font-size: 10px !important; }
+.a-rew { font-size: 12px; font-weight: 800; color: var(--gold-hi); flex: none; }
+
+/* ───── 대결 ───── */
+.duel-card { text-align: center; }
+.duel-card .duel-amt { font-size: 28px; font-weight: 900; color: var(--gold-hi); margin: 6px 0; }
+.duel-card .duel-timer { height: 4px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; margin: 10px 0; }
+.duel-card .duel-timer i { display: block; height: 100%; background: var(--gold-grad); transition: width linear; }
+.duel-show { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 22px; padding: 18px 28px;
+  border-radius: 22px; background: rgba(12, 9, 18, .92); border: 1px solid rgba(212, 175, 55, .5); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); pointer-events: none;
+  animation: rvin .4s cubic-bezier(.2, 1.4, .4, 1) both; }
+.duel-show .side { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 96px; }
+.duel-show .side b { font-size: 13px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-show .roll { font-size: 46px; font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; }
+.duel-show .side.win .roll { color: var(--gold-hi); text-shadow: 0 0 18px rgba(246, 226, 122, .7); }
+.duel-show .side.lose { opacity: .5; }
+.duel-show .vs { font-size: 20px; font-weight: 900; color: var(--muted); }
+.duel-show .res { position: absolute; left: 0; right: 0; bottom: -30px; text-align: center; font-weight: 800; color: var(--gold-hi); text-shadow: 0 2px 6px #000; }
+#ranking li button + button { margin-left: 2px; }
+
+/* ───── 시즌 ───── */
+.season-bar { margin: 4px 0 8px; padding: 9px 12px; border-radius: 12px; font-size: 13px; text-align: center;
+  background: linear-gradient(135deg, rgba(212, 175, 55, .16), rgba(212, 175, 55, .04)); border: 1px solid rgba(212, 175, 55, .3); }
+.season-bar b { color: var(--gold-hi); }
+.season-bar small { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }

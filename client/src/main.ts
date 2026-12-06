@@ -86,6 +86,8 @@ async function main() {
   renderGamesStrip();
   setupRanking(() => net.send({ t: 'lobby:ranking' }));
   menuNet = net;
+  // 시즌 보상 같은 알림: 메뉴든 게임 안이든 위에 크게 띄운다
+  profile.onNotice((text) => setTimeout(() => flash(text, false), 600));
   profile.on((a) => {
     account = a;
     if (!inGame) renderMe();

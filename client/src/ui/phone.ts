@@ -10,9 +10,10 @@ import { profile } from './profile.ts';
 import { preview } from './preview.ts';
 import { sfx } from './sound.ts';
 import { BIZ_UNLOCK, BOX_UNLOCK, RARITY_UNLOCK } from '../../../shared/limits.ts';
+import { ACHIEVEMENTS, SPIN_PRIZES, spinChance } from '../../../shared/extras.ts';
 import { BOX_BULK, BOX_PRICE, COLLECTION_REWARD, GOODS, GOOD_BY_ID, MARKET_FEE, MARKET_MAX_X, goodChance, type GoodDef } from '../../../shared/boxes.ts';
 
-export type AppId = 'home' | 'biz' | 'shop' | 'bag' | 'style' | 'box' | 'market';
+export type AppId = 'home' | 'biz' | 'shop' | 'bag' | 'style' | 'box' | 'market' | 'spin' | 'achv';
 
 const APPS: { id: Exclude<AppId, 'home'>; name: string; icon: string; color: string }[] = [
   { id: 'biz', name: '내 사업', icon: '💼', color: 'linear-gradient(135deg,#f6d365,#d4a017)' },
@@ -21,6 +22,8 @@ const APPS: { id: Exclude<AppId, 'home'>; name: string; icon: string; color: str
   { id: 'style', name: '꾸미기', icon: '👔', color: 'linear-gradient(135deg,#5ee7b0,#1f8a6a)' },
   { id: 'box', name: '랜덤 박스', icon: '🎁', color: 'linear-gradient(135deg,#c084fc,#6d28d9)' },
   { id: 'market', name: '온라인 장터', icon: '🏪', color: 'linear-gradient(135deg,#fdba74,#c2410c)' },
+  { id: 'spin', name: '무료 뽑기', icon: '🎡', color: 'linear-gradient(135deg,#fde68a,#d97706)' },
+  { id: 'achv', name: '업적', icon: '🏅', color: 'linear-gradient(135deg,#93c5fd,#1d4ed8)' },
 ];
 type MarketTab = 'buy' | 'mine' | 'goods' | 'book';
 
@@ -36,6 +39,10 @@ export class Phone {
   /** 방금 연 박스 결과 (연출이 끝날 때까지 보여 준다) */
   private reveal: string[] | null = null;
   private opening = false;
+  /** 무료 뽑기 바퀴: 지금 각도, 돌아가는 중인지, 방금 나온 칸 */
+  private wheelDeg = 0;
+  private spinning = false;
+  private spinWon: { index: number; goods: string[] } | null = null;
   private draft: Appearance | null = null;
   private raf = 0;
   open = false;
@@ -65,6 +72,7 @@ export class Phone {
       this.banner(`⚠️ ${m}`, true);
     });
     profile.onBox((goods) => this.showReveal(goods));
+    profile.onSpin((index, goods) => this.spinTo(index, goods));
     profile.onMarket((notice) => {
       if (notice) this.banner(notice);
       if (this.open && this.app === 'market') this.render();
@@ -159,6 +167,8 @@ export class Phone {
       case 'style': return this.renderStyle(a);
       case 'box': return this.renderBox(a);
       case 'market': return this.renderMarket(a);
+      case 'spin': return this.renderSpin(a);
+      case 'achv': return this.renderAchv(a);
     }
   }
 
@@ -188,7 +198,10 @@ export class Phone {
           <div class="w-sub">사업 ${owned}개 · 분당 ${fmt(a.income * 6)}칩</div></div>
         </div>
       </div>
-      <div class="app-grid">${APPS.map((x) => `<button class="app-icon" data-go="${x.id}"><i style="background:${x.color}">${x.icon}</i><span>${x.name}</span></button>`).join('')}</div>
+      <div class="app-grid">${APPS.map((x) => {
+        const badge = x.id === 'spin' && a.extras.freeSpin ? '<b class="app-badge">1</b>' : '';
+        return `<button class="app-icon" data-go="${x.id}"><i style="background:${x.color}">${x.icon}${badge}</i><span>${x.name}</span></button>`;
+      }).join('')}</div>
       <div class="widget tip">💡 사업을 키우면 접속하지 않아도 최대 ${OFFLINE_MAX_MS / 3_600_000}시간 동안 수익의 ${OFFLINE_RATE * 100}%가 쌓여요.</div>`;
     this.bind();
   }
@@ -494,5 +507,87 @@ export class Phone {
       this.net.send({ t: 'collection:claim' });
       sfx.win(5);
     });
+  }
+
+  // ───────── 일일 무료 뽑기 ─────────
+
+  private renderSpin(a: AccountInfo) {
+    // 도는 중에 칩·수익 갱신으로 다시 그리면 바퀴가 결과로 툭 튄다: 멈출 때까지 그대로 둔다
+    if (this.spinning && this.spinWon && this.screen.querySelector('.wheel')) return;
+    const n = SPIN_PRIZES.length;
+    const seg = 360 / n;
+    const grad = SPIN_PRIZES.map((p, i) => `${p.color} ${i * seg}deg ${(i + 1) * seg}deg`).join(',');
+    const labels = SPIN_PRIZES.map((p, i) => `<span class="wl" style="transform:rotate(${(i + 0.5) * seg}deg) translateY(-96px) rotate(${-(i + 0.5) * seg}deg)">${p.kind === 'box' ? '🎁' : p.kind === 'xp' ? '✨' : '🪙'}<b>${p.label}</b></span>`).join('');
+    const can = a.extras.freeSpin && !this.spinning;
+    const won = this.spinWon && !this.spinning ? SPIN_PRIZES[this.spinWon.index] : null;
+    const goods = this.spinWon?.goods.length ? `<div class="spin-goods">${this.spinWon.goods.map((id) => GOOD_BY_ID[id].emoji).join(' ')}</div>` : '';
+    this.screen.innerHTML = `
+      ${this.header('🎡 무료 뽑기', '하루 한 번 · 매일 0시에 다시')}
+      <div class="wheel-wrap">
+        <div class="wheel-pin"></div>
+        <div class="wheel" style="background:conic-gradient(${grad});transform:rotate(${this.wheelDeg}deg)">${labels}<div class="wheel-hub">NOVA</div></div>
+      </div>
+      ${won ? `<div class="spin-won">🎉 <b>${won.label}</b> 당첨!${goods}</div>` : ''}
+      <button class="${can ? 'primary' : ''} wide spin-btn" data-spin ${can ? '' : 'disabled'}>${this.spinning ? '돌아가는 중…' : a.extras.freeSpin ? '🎡 돌리기 (무료)' : '오늘은 이미 돌렸어요'}</button>
+      <div class="odds">${SPIN_PRIZES.map((p) => `<div class="odd" style="--gc:${p.color === '#3a3f52' ? '#9aa3b8' : p.color}"><span>${p.label}</span><b></b><em>${spinChance(p)}</em></div>`).join('')}</div>`;
+    this.bind();
+    this.screen.querySelector<HTMLButtonElement>('[data-spin]')?.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).disabled = true;
+      this.spinning = true;
+      this.spinWon = null;
+      this.net.send({ t: 'spin:free' });
+      sfx.chip();
+      // 서버가 거절하면 (이미 돌림) 풀어 준다
+      setTimeout(() => {
+        if (this.spinning && !this.spinWon) {
+          this.spinning = false;
+          if (this.open && this.app === 'spin') this.render();
+        }
+      }, 3000);
+    });
+  }
+
+  private spinTo(index: number, goods: string[]) {
+    const seg = 360 / SPIN_PRIZES.length;
+    // 바늘은 12시 방향: 칸 가운데가 위로 오게 여러 바퀴 돌린다
+    const target = 360 - (index + 0.5) * seg;
+    const base = this.wheelDeg - (this.wheelDeg % 360);
+    this.wheelDeg = base + 360 * 6 + target;
+    this.spinWon = { index, goods };
+    const wheel = this.screen.querySelector<HTMLElement>('.wheel');
+    if (wheel && this.open && this.app === 'spin') {
+      wheel.style.transition = 'transform 4.2s cubic-bezier(.12,.75,.15,1)';
+      wheel.style.transform = `rotate(${this.wheelDeg}deg)`;
+    }
+    sfx.spin(4);
+    setTimeout(() => {
+      this.spinning = false;
+      const p = SPIN_PRIZES[index];
+      sfx.win((p.kind === 'chips' && p.amount >= 200) || (p.kind === 'box' && p.amount >= 10) ? 3 : 1);
+      if (this.open && this.app === 'spin') this.render();
+      else this.banner(`🎡 무료 뽑기: ${p.label} 당첨!`);
+    }, 4300);
+  }
+
+  // ───────── 업적 ─────────
+
+  private renderAchv(a: AccountInfo) {
+    const got = new Set(a.extras.achv);
+    const rows = ACHIEVEMENTS.map((x) => {
+      const v = Math.min(x.target, a.extras.stats[x.stat] ?? 0);
+      const done = got.has(x.id);
+      const pct = done ? 100 : Math.floor((v / x.target) * 100);
+      return `<div class="achv ${done ? 'done' : ''}">
+        <span class="a-icon">${done ? x.icon : '🔒'}</span>
+        <div class="a-body"><b>${x.name}</b><small>${x.desc}</small>
+          <div class="a-bar"><i style="width:${pct}%"></i></div>
+          <small class="a-prog">${done ? '달성!' : `${fmt(v)} / ${fmt(x.target)}`}</small></div>
+        <span class="a-rew">${done ? '✓' : `+${short(x.reward)}`}</span>
+      </div>`;
+    }).join('');
+    this.screen.innerHTML = `
+      ${this.header('🏅 업적', `${got.size} / ${ACHIEVEMENTS.length} 달성 · 달성하면 칩이 바로 들어와요`)}
+      <div class="achv-list">${rows}</div>`;
+    this.bind();
   }
 }

@@ -24,6 +24,8 @@ export class Hud {
   };
   private lastChips: number | null = null;
   private giftTo: string | null = null;
+  /** 순위표의 ⚔️ 대결 버튼 */
+  onDuel: ((p: HudPlayer) => void) | null = null;
   onPrompt: (() => void) | null = null;
   onLeave: (() => void) | null = null;
 
@@ -113,7 +115,11 @@ export class Hud {
         g.textContent = '🎁';
         g.title = `${p.nickname}에게 칩 선물`;
         g.onclick = () => this.openGift(p);
-        li.appendChild(g);
+        const d = document.createElement('button');
+        d.textContent = '⚔️';
+        d.title = `${p.nickname}에게 칩 내기 대결 신청`;
+        d.onclick = () => this.onDuel?.(p);
+        li.append(g, d);
       }
       this.els.ranking.appendChild(li);
     });

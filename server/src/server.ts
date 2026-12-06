@@ -13,6 +13,9 @@ import { SLOTS } from '../../shared/items.ts';
 import { AccountStore, type Account } from './db.ts';
 import { Room } from './room.ts';
 import { Progress } from './progress.ts';
+import type { ProgressEvent } from '../../shared/progress.ts';
+import { Extras } from './extras.ts';
+import { seasonEndsIn, seasonOf } from '../../shared/extras.ts';
 import { initPhysics } from './physics/dice.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 O/0, I/1 제외
@@ -57,12 +60,14 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     return {
       username: p.username, nickname: p.nickname, chips: p.chips, look: p.look, inventory: p.inventory,
       businesses: p.businesses, income: incomePerTick(p.businesses), nextIncomeIn: nextIncomeIn(), progress: progress.info(a.id),
-      goods: store.goods(a.id), collected: store.collected(a.id),
+      goods: store.goods(a.id), collected: store.collected(a.id), extras: extras.info(a.id),
     };
   };
   // 성장: 레벨업·미션 완료 등은 바로 알리고, 경험치 막대 같은 잔잔한 변화는 1초에 한 번만 보낸다
   const dirty = new Set<number>();
-  const progress = new Progress(store, (accountId, events, chipsChanged) => {
+  const onProgress = (accountId: number, events: ProgressEvent[], chipsChanged: boolean) => {
+    const up = events.filter((e) => e.kind === 'levelup').pop();
+    if (up && up.kind === 'levelup') extras.onLevel(accountId, up.level);
     const c = online.get(accountId);
     if (!c?.account) return;
     if (events.some((e) => e.kind === 'levelup')) {
@@ -74,7 +79,28 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       send(c, { t: 'progress', p: progress.info(accountId), events });
       dirty.delete(accountId);
     } else dirty.add(accountId);
-  });
+  };
+  const progress = new Progress(store, onProgress);
+  const announce = (text: string) => {
+    for (const r of rooms.values()) r.system(text);
+  };
+  const extras = new Extras(store, progress, (accountId, events, chipsChanged) => {
+    const c = online.get(accountId);
+    if (!c?.account) return;
+    if (chipsChanged) refresh(c);
+    send(c, { t: 'progress', p: progress.info(accountId), events });
+  }, announce);
+  // 끝난 시즌 보상: 켜질 때와 10분마다
+  const paySeasons = () => {
+    for (const id of extras.paySeasons()) {
+      const c = online.get(id);
+      if (!c?.account) continue;
+      refresh(c);
+      for (const text of store.takeNotices(id)) send(c, { t: 'notice', text });
+    }
+  };
+  paySeasons();
+  const seasonTimer = setInterval(paySeasons, 10 * 60_000);
   const progressTimer = setInterval(() => {
     for (const id of dirty) {
       const c = online.get(id);
@@ -127,6 +153,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     send(c, { t: 'auth:ok', token, account: accountInfo(account) });
     send(c, { t: 'lobby:rooms', rooms: roomList() });
     if (away > 0) send(c, { t: 'income', amount: away, chips: store.getChips(account.id), nextIncomeIn: nextIncomeIn(), offline: true });
+    for (const text of store.takeNotices(account.id)) send(c, { t: 'notice', text });
   }
 
   function enterRoom(c: Conn, room: Room) {
@@ -164,9 +191,16 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
   }
 
   function createRoom(c: Conn, name: string, maxPlayers: number, password: string, code?: string): Room {
-    const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store, (accountId, kind, game, amount) =>
-      kind === 'bet' ? progress.onBet(accountId, game, amount) : progress.onWin(accountId, game, amount),
-    );
+    const room = new Room(code && !rooms.has(code) ? code : newCode(), name, maxPlayers, password, c.account!.nickname, store, (accountId, kind, game, amount) => {
+      if (kind === 'bet') {
+        progress.onBet(accountId, game, amount);
+        extras.onBet(accountId, game, amount);
+      } else {
+        progress.onWin(accountId, game, amount);
+        extras.onWin(accountId, game, amount);
+      }
+    });
+    room.onDuel = (w, l, amount, pot) => extras.onDuel(w, l, amount, pot);
     rooms.set(room.code, room);
     return room;
   }
@@ -240,6 +274,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         if (typeof r === 'string') return void fail(r);
         refresh(c);
         send(c, { t: 'box:result', goods: r });
+        extras.onBox(c.account.id, r);
         // 정말 드문 게 나오면 모두에게 자랑
         const best = r.map((id) => GOOD_BY_ID[id]).sort((a, b) => b.value - a.value)[0];
         if (best && best.value >= 500) {
@@ -277,6 +312,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
           return;
         }
         refresh(c);
+        extras.onSale(r.sellerId);
         const g = GOOD_BY_ID[r.good];
         send(c, { t: 'market', listings: store.listings(c.account.id), notice: `${g.emoji} ${g.name}을(를) 샀어요` });
         const seller = online.get(r.sellerId);
@@ -293,8 +329,15 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
         }
         return;
       case 'daily:claim':
-        fail(progress.claimDaily(c.account.id));
+        if (!fail(progress.claimDaily(c.account.id))) extras.onDaily(c.account.id, progress.info(c.account.id).daily.streak);
         return;
+      case 'spin:free': {
+        const r = extras.freeSpin(c.account.id);
+        if (typeof r === 'string') return void fail(r);
+        refresh(c);
+        send(c, { t: 'spin:result', index: r.index, goods: r.goods });
+        return;
+      }
       case 'mission:claim':
         fail(progress.claimMission(c.account.id, Math.floor(Number(msg.i))));
         return;
@@ -303,6 +346,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
     // ───── 랭킹 (어디서나) ─────
     if (msg.t === 'lobby:ranking') {
       const r = store.ranking(c.account.id);
+      const my = store.seasonRank(c.account.id, seasonOf());
       const row = (key: 'chips' | 'income') => (x: { id: number; nickname: string; chips: number; income: number }, i: number) => ({
         rank: i + 1,
         nickname: x.nickname,
@@ -312,7 +356,12 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       });
       return send(c, {
         t: 'ranking',
-        ranking: { chips: r.chips.map(row('chips')), income: r.income.map(row('income')), myChipRank: r.myChipRank, myIncomeRank: r.myIncomeRank, total: r.total, online: online.size },
+        ranking: {
+          chips: r.chips.map(row('chips')), income: r.income.map(row('income')), myChipRank: r.myChipRank, myIncomeRank: r.myIncomeRank,
+          season: store.seasonTop(seasonOf(), 30).map((x, i) => ({ rank: i + 1, nickname: x.nickname, value: x.score, online: online.has(x.id), me: x.id === c.account!.id })),
+          seasonNo: seasonOf(), seasonEndsIn: seasonEndsIn(), mySeasonRank: my.rank, mySeasonScore: my.score,
+          total: r.total, online: online.size,
+        },
       });
     }
 
@@ -454,6 +503,7 @@ export async function startServer(opts: { port: number; dbFile: string; staticDi
       new Promise((r) => {
         clearInterval(incomeTimer);
         clearInterval(progressTimer);
+        clearInterval(seasonTimer);
         for (const room of rooms.values()) room.dispose();
         for (const c of conns) c.ws.terminate();
         wss.close();

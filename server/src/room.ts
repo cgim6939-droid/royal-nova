@@ -1,7 +1,8 @@
 // 방 하나 = 카지노 하나. 만든 사람이 이름·인원(2~8명)·비밀번호를 정한다.
 
 import type { WebSocket } from 'ws';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
+import { DUEL_MIN, DUEL_TIMEOUT_MS, duelPot } from '../../shared/extras.ts';
 import { SPAWN, WORLD } from '../../shared/world.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
@@ -246,6 +247,12 @@ export class Room implements GameHost {
         this.broadcast({ t: 'phone', id, open: m.phone }, id);
         return;
       }
+      case 'duel:ask':
+        fail(this.askDuel(m, String(msg.to), msg.amount));
+        return;
+      case 'duel:answer':
+        fail(this.answerDuel(m, String(msg.id), !!msg.accept));
+        return;
       case 'react': {
         if (!REACTIONS.includes(msg.emoji)) return;
         this.broadcast({ t: 'react', id, emoji: msg.emoji });
@@ -297,6 +304,80 @@ export class Room implements GameHost {
   }
 
   private deny: string | null = null;
+
+  // ───── 칩 내기 대결: 같은 칩을 걸고 1~100 주사위, 높은 쪽이 판돈(수수료 5% 뗌) ─────
+  private duels = new Map<string, { id: string; from: string; to: string; amount: number; timer: ReturnType<typeof setTimeout> }>();
+  /** 대결이 끝났을 때 (업적·시즌 집계) */
+  onDuel: (winnerAccount: number, loserAccount: number, amount: number, pot: number) => void = () => {};
+
+  private closeDuel(id: string, reason: string) {
+    const d = this.duels.get(id);
+    if (!d) return;
+    clearTimeout(d.timer);
+    this.duels.delete(id);
+    for (const pid of [d.from, d.to]) this.sendTo(pid, { t: 'duel:closed', id, reason });
+  }
+
+  private askDuel(m: Member, toId: string, raw: number): string | null {
+    const to = this.members.get(toId);
+    const amount = Math.floor(Number(raw));
+    if (!to?.ws || to.id === m.id) return '대결할 상대가 없어요';
+    if (!Number.isFinite(amount) || amount < DUEL_MIN) return `대결은 ${DUEL_MIN}칩부터예요`;
+    const cap = Math.min(maxBet(m.level), maxBet(to.level));
+    if (amount > cap) return `두 사람 레벨로는 ${cap.toLocaleString()}칩까지 걸 수 있어요`;
+    const busy = (pid: string) => [...this.duels.values()].some((d) => d.from === pid || d.to === pid);
+    if (busy(m.id)) return '이미 진행 중인 대결이 있어요';
+    if (busy(to.id)) return `${to.nickname}님은 다른 대결 중이에요`;
+    if (m.chips < amount) return '칩이 부족해요';
+    const id = randomBytes(4).toString('hex');
+    const timer = setTimeout(() => this.closeDuel(id, '시간이 지나 대결이 취소됐어요'), DUEL_TIMEOUT_MS);
+    this.duels.set(id, { id, from: m.id, to: to.id, amount, timer });
+    this.sendTo(to.id, { t: 'duel:invite', id, from: m.id, fromName: m.nickname, amount, expiresIn: DUEL_TIMEOUT_MS });
+    this.send(m, { t: 'duel:pending', id, toName: to.nickname, amount, expiresIn: DUEL_TIMEOUT_MS });
+    return null;
+  }
+
+  private answerDuel(m: Member, id: string, accept: boolean): string | null {
+    const d = this.duels.get(String(id));
+    if (!d || d.to !== m.id) return '이미 끝난 대결이에요';
+    if (!accept) {
+      this.closeDuel(d.id, `${m.nickname}님이 대결을 거절했어요`);
+      return null;
+    }
+    const a = this.members.get(d.from);
+    if (!a?.ws) {
+      this.closeDuel(d.id, '도전한 사람이 나갔어요');
+      return null;
+    }
+    clearTimeout(d.timer);
+    this.duels.delete(d.id);
+    if (!this.spend(a.id, d.amount)) {
+      for (const pid of [a.id, m.id]) this.sendTo(pid, { t: 'duel:closed', id: d.id, reason: `${a.nickname}님의 칩이 부족해요` });
+      return null;
+    }
+    if (!this.spend(m.id, d.amount)) {
+      this.credit(a.id, d.amount);
+      for (const pid of [a.id, m.id]) this.sendTo(pid, { t: 'duel:closed', id: d.id, reason: `${m.nickname}님의 칩이 부족해요` });
+      return null;
+    }
+    let ra: number, rb: number;
+    do {
+      ra = randomInt(1, 101);
+      rb = randomInt(1, 101);
+    } while (ra === rb);
+    const winner = ra > rb ? a : m;
+    const loser = winner === a ? m : a;
+    const pot = duelPot(d.amount);
+    // 나가 있어도 받도록 계정에 바로 넣는다
+    this.showChips(winner, this.store.credit(winner.accountId, pot));
+    this.broadcast({
+      t: 'duel:result',
+      result: { a: { id: a.id, nickname: a.nickname, roll: ra }, b: { id: m.id, nickname: m.nickname, roll: rb }, winner: winner.id, amount: d.amount, pot },
+    });
+    setTimeout(() => this.system(`⚔️ ${winner.nickname}님이 ${loser.nickname}님과의 대결에서 이겼어요! (${Math.max(ra, rb)} vs ${Math.min(ra, rb)}) +${pot.toLocaleString()}칩`), 2600);
+    this.onDuel(winner.accountId, loser.accountId, d.amount, pot);
+    return null;
+  }
 
   betCap(playerId: string): number {
     return maxBet(this.members.get(playerId)?.level ?? 1);

@@ -44,6 +44,17 @@ export interface AccountInfo {
   goods: Record<string, number>;
   /** 도감 완성 여부 */
   collected: boolean;
+  /** 업적 기록 · 받은 업적 · 오늘 무료 뽑기 가능 */
+  extras: { stats: Partial<Record<string, number>>; achv: string[]; freeSpin: boolean };
+}
+
+/** 대결 결과 (방 전체에 보낸다) */
+export interface DuelResult {
+  a: { id: string; nickname: string; roll: number };
+  b: { id: string; nickname: string; roll: number };
+  winner: string;
+  amount: number;
+  pot: number;
 }
 
 /** 랭킹 한 줄 */
@@ -61,6 +72,12 @@ export interface Ranking {
   /** 내 순위 (전체 중) */
   myChipRank: number;
   myIncomeRank: number;
+  /** 이번 주 시즌 (게임·대결 순이익) */
+  season: RankRow[];
+  seasonNo: number;
+  seasonEndsIn: number;
+  mySeasonRank: number;
+  mySeasonScore: number;
   total: number;
   online: number;
 }
@@ -133,6 +150,7 @@ export type ClientMsg =
   | { t: 'market:cancel'; id: number }
   | { t: 'market:buy'; id: number }
   | { t: 'collection:claim' }
+  | { t: 'spin:free' }
   | { t: 'phone'; open: boolean }
   // 방 안
   | { t: 'room:leave' }
@@ -141,6 +159,8 @@ export type ClientMsg =
   | { t: 'gift'; to: string; amount: number }
   | { t: 'refill' }
   | { t: 'react'; emoji: string }
+  | { t: 'duel:ask'; to: string; amount: number }
+  | { t: 'duel:answer'; id: string; accept: boolean }
   | { t: 'sicbo:bet'; bet: SicBoBet }
   | { t: 'sicbo:clear' }
   | { t: 'sicbo:throw'; power: number; aim: number }
@@ -158,6 +178,12 @@ export type ServerMsg =
   | { t: 'profile:error'; message: string }
   | { t: 'box:result'; goods: string[] }
   | { t: 'market'; listings: Listing[]; notice?: string }
+  | { t: 'spin:result'; index: number; goods: string[] }
+  | { t: 'notice'; text: string }
+  | { t: 'duel:invite'; id: string; from: string; fromName: string; amount: number; expiresIn: number }
+  | { t: 'duel:pending'; id: string; toName: string; amount: number; expiresIn: number }
+  | { t: 'duel:closed'; id: string; reason: string }
+  | { t: 'duel:result'; result: DuelResult }
   | { t: 'income'; amount: number; chips: number; nextIncomeIn: number; offline?: boolean }
   | { t: 'look'; id: string; look: Look }
   | { t: 'phone'; id: string; open: boolean }
