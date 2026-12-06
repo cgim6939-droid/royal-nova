@@ -1,4 +1,5 @@
-// 탈 수 있는 차 모델. 앞이 -z (아바타가 보는 방향과 같다). 모양은 shared/cars.ts 의 body 로 고른다.
+// 탈 수 있는 차 모델. 앞이 -z (아바타가 보는 방향과 같다).
+// 상점 차는 블렌더로 만든 glb (scene/carGlb.ts, shared/cars.ts 의 model). 렌터카와, glb 를 받는 동안 잠깐은 아래 코드로 만든 모양 (body 로 고른다).
 // 매끈한 옆 윤곽 몸체 + 유리 캐빈, 스포크 휠과 캘리퍼, LED 등, 미러, 머플러, 차마다 다른 도장(줄무늬·카본·네온).
 // userData.wheels / userData.steer 로 바퀴가 구르고 앞바퀴가 꺾인다 (animateCar).
 
@@ -7,6 +8,7 @@ import type { CarDef } from '../../../shared/cars.ts';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { softBox } from './soft.ts';
 import { bakeStatic } from './bake.ts';
+import { buildGlbCar, carReady, loadCar } from './carGlb.ts';
 
 /** 밀어낸 도형의 면을 매끈하게 (꼭짓점을 합쳐 법선을 고르게) */
 function smooth(g: THREE.BufferGeometry) {
@@ -189,7 +191,54 @@ function wheel(r: number, side: number, st: Style): { root: THREE.Group; spin: T
 }
 
 /** color: 차고에서 칠한 색 (없으면 출고 색) */
+/** 차 한 대. glb 가 있으면 그걸, 아직 받는 중이면 코드 모양을 먼저 보여 주고 다 받으면 바꿔 끼운다 */
 export function carModel(def: CarDef, color = def.color): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'car';
+  const put = (inner: THREE.Object3D, data: Record<string, unknown>) => {
+    for (const c of [...g.children]) {
+      g.remove(c);
+      c.traverse((o) => {
+        if (!o.userData.shared) (o as THREE.Mesh).geometry?.dispose();
+      });
+    }
+    g.add(inner);
+    // carId·color 처럼 밖에서 붙인 값은 두고 차 모양 정보만 바꾼다
+    Object.assign(g.userData, { flames: undefined, tailGlows: undefined }, data);
+    for (const f of (g.userData.onSwap as (() => void)[] | undefined) ?? []) f();
+  };
+  const glb = (src: THREE.Object3D) => {
+    const tail = new THREE.MeshBasicMaterial({ color: TAIL_ON.clone(), toneMapped: false });
+    const c = buildGlbCar(src, color, tail, def.body === 'hyper');
+    // glb 형태는 같은 차끼리 같이 쓰니 버리지 않는다
+    c.root.traverse((o) => (o.userData.shared = true));
+    put(c.root, { tail, wheels: c.spins, steer: c.steer, wheelR: c.wheelR, dims: c.dims, glb: true });
+  };
+  const src = def.model ? carReady(def.model) : undefined;
+  if (src) glb(src);
+  else {
+    const p = proceduralCar(def, color);
+    put(p, { ...p.userData });
+    if (def.model) void loadCar(def.model).then((s) => s && glb(s));
+  }
+  return g;
+}
+
+/** 차를 버릴 때: 같은 차끼리 같이 쓰는 glb 형태는 남긴다 */
+export function disposeCar(car: THREE.Object3D) {
+  car.userData.onSwap = [];
+  car.traverse((o) => {
+    if (!o.userData.shared) (o as THREE.Mesh).geometry?.dispose();
+  });
+}
+
+/** glb 로 바뀌었을 때 할 일 (고스트처럼 재질을 바꿔 쓰는 곳). 이미 glb 면 바로 */
+export function onCarSwap(car: THREE.Object3D, fn: () => void) {
+  ((car.userData.onSwap ??= []) as (() => void)[]).push(fn);
+  fn();
+}
+
+function proceduralCar(def: CarDef, color = def.color): THREE.Group {
   const d = DIMS[def.body];
   const st = STYLE[def.body];
   const g = new THREE.Group();
@@ -510,7 +559,7 @@ export function animateCar(car: THREE.Object3D, dt: number, speed: number, steer
   const spins = car.userData.wheels as THREE.Group[] | undefined;
   if (!spins) return;
   const r = car.userData.wheelR as number;
-  for (const s of spins) s.rotation.x -= (speed * dt) / r;
+  for (const s of spins) s.rotation[(s.userData.axis as 'x' | 'z' | undefined) ?? 'x'] -= (speed * dt) / r;
   const want = THREE.MathUtils.clamp(steer * 0.45, -0.45, 0.45);
   for (const s of car.userData.steer as THREE.Group[]) s.rotation.y += (want - s.rotation.y) * Math.min(1, dt * 10);
   // 속도 변화로 브레이크·가속을 알아낸다 (남의 차도 똑같이)

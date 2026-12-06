@@ -1,3 +1,5 @@
+import { TRACK_BOUNDS, TRACK_HALF, TRACK_LENGTH, headingOf, trackAt, trackNearest } from './track.ts';
+
 // 자동차와 노바 서킷. 차는 상점(폰 → 상점 → 차)에서 사고 가방에서 "장착"하면 그 차를 탄다.
 // 안 샀으면 무료 렌터카. 메뉴의 노바 서킷 방에서 C 키로 타고 내린다 (도박장 방에서는 못 탄다).
 
@@ -11,43 +13,42 @@ export interface CarDef {
   color: string;
   /** 모양: 작은 차 / 세단 / SUV / 스포츠 / 슈퍼 / 하이퍼 */
   body: 'compact' | 'sedan' | 'suv' | 'sport' | 'super' | 'hyper';
+  /** 블렌더 모델 (client/public/cars/<model>.glb). 없으면 코드로 만든 모양 */
+  model?: string;
 }
 
-export const RENTAL: CarDef = { id: 'rental', name: '렌터카 경차', speed: 13, accel: 6, color: '#9aa3b8', body: 'compact' };
+export const RENTAL: CarDef = { id: 'rental', name: '렌터카 해치백', speed: 13, accel: 6, color: '#9aa3b8', body: 'compact', model: 'hatch' };
 
 /** 상점 아이템 id → 성능. 값과 레벨 제한은 shared/items.ts (등급) */
 export const CARS: Record<string, CarDef> = {
   rental: RENTAL,
-  car_sedan: { id: 'car_sedan', name: '패밀리 세단', speed: 17, accel: 7, color: '#e6e6ea', body: 'sedan' },
-  car_suv: { id: 'car_suv', name: '블랙 SUV', speed: 19, accel: 7.5, color: '#1a1a1f', body: 'suv' },
-  car_sport: { id: 'car_sport', name: '레드 스포츠카', speed: 24, accel: 10, color: '#c8102e', body: 'sport' },
-  car_super: { id: 'car_super', name: '골드 슈퍼카', speed: 30, accel: 13, color: '#e8b923', body: 'super' },
-  car_hyper: { id: 'car_hyper', name: '네온 하이퍼카', speed: 37, accel: 16, color: '#7c3aed', body: 'hyper' },
+  // 아이템 id 는 예전 차(세단·SUV…)를 산 사람이 그대로 갖도록 유지하고 모양·이름만 바꿨다
+  car_sedan: { id: 'car_sedan', name: '블랙 오프로더', speed: 17, accel: 7, color: '#1a1a1f', body: 'suv', model: 'offroad' },
+  car_suv: { id: 'car_suv', name: '사이버 픽업', speed: 19.5, accel: 9, color: '#aeb4bd', body: 'suv', model: 'pickup' },
+  car_sport: { id: 'car_sport', name: '웨지 클래식', speed: 24, accel: 10, color: '#f2c230', body: 'sport', model: 'wedge' },
+  car_gt: { id: 'car_gt', name: 'GT 쿠페', speed: 26.5, accel: 11.5, color: '#e9eaee', body: 'sport', model: 'gt_coupe' },
+  car_rs: { id: 'car_rs', name: '레전드 V8', speed: 28, accel: 12, color: '#c8102e', body: 'super', model: 'legend_v8' },
+  car_super: { id: 'car_super', name: 'V10 슈퍼카', speed: 30, accel: 13, color: '#7ed321', body: 'super', model: 'v10' },
+  car_hyper: { id: 'car_hyper', name: '콘셉트 하이퍼카', speed: 37, accel: 16, color: '#7c3aed', body: 'hyper', model: 'concept' },
 };
 export const carOf = (id: string | undefined) => (id && CARS[id]) || RENTAL;
 
 // ───────── 노바 서킷 (광장 동쪽) ─────────
 
-/** 경기장 모양 트랙: 가운뎃선은 두 반원(중심 x0·x1, z=0, 반지름 r)과 직선 둘. 폭은 half×2 */
-export const CIRCUIT = { x0: 62, x1: 98, r: 17, half: 5.5 };
-/** 차로 다닐 수 있는 서킷 구역 (밖은 낮은 벽) */
-export const CIRCUIT_ZONE = { minX: 34.5, maxX: 122, minZ: -30, maxZ: 36 };
+// 트랙 모양은 shared/track.ts (곡선 서킷). 여기는 구역·주차장·출발·부스트 같은 경기 규칙.
+/** 차로 다닐 수 있는 서킷 구역 (밖은 낮은 벽). 서쪽은 광장 담장, 남쪽은 광장 앞 길 */
+export const CIRCUIT_ZONE = { minX: 34.5, maxX: Math.ceil(TRACK_BOUNDS.maxX + 14), minZ: Math.floor(TRACK_BOUNDS.minZ - 14), maxZ: 36 };
 /** 광장 동쪽 담장에 뚫린 서킷 입구 (z 범위) */
 export const CIRCUIT_GATE = { z0: 23, z1: 33 };
 /** 주차장 (렌터카가 서 있는 곳) */
 export const PARKING = { x: 44, z: 29 };
-/** 출발선 x (남쪽 직선), 반대편 확인 지점도 같은 x (북쪽 직선) */
-export const START_X = (CIRCUIT.x0 + CIRCUIT.x1) / 2;
-export const CIRCUIT_LENGTH = 2 * (CIRCUIT.x1 - CIRCUIT.x0) + 2 * Math.PI * CIRCUIT.r;
+/** 출발선 (트랙 진행 거리 0) */
+export const START = trackAt(0);
+export const CIRCUIT_LENGTH = TRACK_LENGTH;
 
-/** 가운뎃선에서 떨어진 거리 (+면 바깥쪽) */
-export function circuitOffset(x: number, z: number): number {
-  const { x0, x1, r } = CIRCUIT;
-  if (x >= x0 && x <= x1) return Math.abs(z) - r;
-  const cx = x < x0 ? x0 : x1;
-  return Math.hypot(x - cx, z) - r;
-}
-export const onTrack = (x: number, z: number) => Math.abs(circuitOffset(x, z)) <= CIRCUIT.half;
+/** 가운뎃선에서 옆으로 떨어진 거리 (진행 방향 오른쪽이 +) */
+export const circuitOffset = (x: number, z: number) => trackNearest(x, z).off;
+export const onTrack = (x: number, z: number) => Math.abs(circuitOffset(x, z)) <= TRACK_HALF;
 export const inCircuitZone = (x: number, z: number) =>
   x >= CIRCUIT_ZONE.minX && x <= CIRCUIT_ZONE.maxX && z >= CIRCUIT_ZONE.minZ && z <= CIRCUIT_ZONE.maxZ;
 
@@ -107,9 +108,11 @@ export function racePrizes(fee: number, racers: number): number[] {
   if (racers >= 3) return [Math.floor(pot * 0.7), pot - Math.floor(pot * 0.7)];
   return [pot];
 }
-/** 출발 그리드: 출발선 동쪽(뒤)에 두 줄, 서쪽(-x)을 보고 선다 */
+/** 출발 그리드: 출발선 뒤에 두 줄, 진행 방향을 보고 선다 */
 export function gridSlot(i: number) {
-  return { x: START_X + 5 + Math.floor(i / 2) * 5.5, z: CIRCUIT.r + (i % 2 ? 2.4 : -2.4), rotY: Math.PI / 2 };
+  const p = trackAt(-6 - Math.floor(i / 2) * 6.5);
+  const side = i % 2 ? 2.6 : -2.6;
+  return { x: p.x - p.tz * side, z: p.z + p.tx * side, rotY: headingOf(p) };
 }
 
 /** 드리프트 배틀: 60초 동안 드리프트 점수 합이 높은 순서. 연달아 이으면 콤보 배율 */
@@ -137,10 +140,12 @@ export interface RaceView {
 export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number; score?: number }
 
 /** 부스트 패드: 트랙 한가운데 화살표. 밟으면 BOOST_MS 동안 최고 속도 ×BOOST_X */
-export const BOOST_PADS: { x: number; z: number; dir: 1 | -1 }[] = [
-  { x: (CIRCUIT.x0 + CIRCUIT.x1) / 2 - 12, z: CIRCUIT.r, dir: -1 }, // 앞 직선 (출발선 지나 서쪽으로)
-  { x: (CIRCUIT.x0 + CIRCUIT.x1) / 2, z: -CIRCUIT.r, dir: 1 }, // 뒤 직선 (동쪽으로)
-];
+export const BOOST_PADS: { x: number; z: number; rot: number }[] = [30, 315, 610].map((s) => {
+  const p = trackAt(s); // 메인 직선 · 뒤 직선 · 동쪽 쭉 뻗는 길
+  return { x: p.x, z: p.z, rot: headingOf(p) };
+});
+/** 부스트 패드 위인지 (패드는 길이 6m · 폭 5m) */
+export const onPad = (p: { x: number; z: number }, x: number, z: number) => Math.hypot(x - p.x, z - p.z) < 3;
 export const BOOST_X = 1.3;
 export const BOOST_MS = 1500;
 /** 드리프트를 1초 넘게 이어 가면 끝날 때 받는 짧은 부스트 */

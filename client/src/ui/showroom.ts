@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CarDef } from '../../../shared/cars.ts';
-import { carModel } from '../scene/car3d.ts';
+import { carModel, disposeCar } from '../scene/car3d.ts';
 
 class Showroom {
   readonly canvas = document.createElement('canvas');
@@ -120,7 +120,7 @@ class Showroom {
     this.key = key;
     if (this.car) {
       this.turn.remove(this.car);
-      this.car.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      disposeCar(this.car);
     }
     this.car = carModel(def, color);
     this.car.traverse((o) => {

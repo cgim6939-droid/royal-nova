@@ -10,6 +10,7 @@ import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot, SALON } from '.
 import type { ClientMsg, PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
 import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
+import { Minimap } from './ui/minimap.ts';
 import { AutoQuality, loadPref, savePref, type QualityLevel, type QualityPref } from './scene/quality.ts';
 import { ClientPhysics } from './scene/physics.ts';
 import { CameraRig } from './scene/camera.ts';
@@ -33,9 +34,11 @@ import { JackpotTicker } from './ui/jackpot.ts';
 import { Ghost } from './scene/ghost.ts';
 import { GoldRushView } from './scene/goldRush.ts';
 import { Ambience } from './ui/ambience.ts';
+import { preloadCars } from './scene/carGlb.ts';
+import { TRACK_HALF, trackNearest } from '../../shared/track.ts';
 import { RACE_LAPS } from '../../shared/cars.ts';
 import { freeSlotSeat, updateSlotScreens } from './scene/slotScreens.ts';
-import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT, CIRCUIT_ZONE, DRIFT_BOOST_MS, DRIFT_COMBO_MAX, DRIFT_COMBO_MS, START_X, carOf, circuitOffset, onTrack } from '../../shared/cars.ts';
+import { BOOST_MS, BOOST_PADS, BOOST_X, CIRCUIT_LENGTH, CIRCUIT_ZONE, DRIFT_BOOST_MS, DRIFT_COMBO_MAX, DRIFT_COMBO_MS, CARS, RENTAL, carOf, onPad, onTrack } from '../../shared/cars.ts';
 import { HALL as HALL_BOX, FACADE_DEPTH } from '../../shared/world.ts';
 
 const WALK_SPEED = 3.2;
@@ -54,7 +57,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 화질: 저장된 값, 없으면 자동 (PC는 높음, 폰은 보통에서 시작)
   let gfxPref = loadPref();
   const levelOf = (p: QualityPref): QualityLevel => (p === 'high' ? 0 : p === 'medium' ? 1 : p === 'low' ? 2 : isMobile ? 1 : 0);
+  // 서킷: 차 모델(합쳐 1MB 남짓)을 맵 짓는 동안 같이 받는다
+  const carsLoad = welcome.room.kind === 'circuit' ? preloadCars([RENTAL, ...Object.values(CARS)].flatMap((c) => (c.model ? [c.model] : []))) : null;
   const world = await createWorld(container, levelOf(gfxPref), welcome.room.kind === 'circuit' ? 'circuit' : 'casino');
+  await carsLoad;
   const autoQ = new AutoQuality(levelOf(gfxPref), (l) => world.setQuality(l));
   const setGraphics = (p: QualityPref) => {
     gfxPref = p;
@@ -242,6 +248,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const circuitMode = welcome.room.kind === 'circuit';
   // 도박장 방: 위쪽에 전체 잭팟 전광판, 내가 터뜨리면 폭죽
   if (!circuitMode) new JackpotTicker();
+  // 서킷 방: 맵이 커서 위치를 알 수 있게 미니맵
+  const minimap = circuitMode ? new Minimap(isMobile) : null;
   // 배경 소리·엔진음·발소리
   const amb = new Ambience(circuitMode ? 'circuit' : 'casino');
   let stepDist = 0;
@@ -292,7 +300,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   let bestDrift = Number(localStorage.getItem('casino.drift.best') ?? 0);
   /** 레이스에서 다 돈 바퀴 수 */
   let raceLap = 0;
-  const lap = { start: 0, w: false, e: false, prevX: 0, best: 0 };
+  // 랩: 트랙 1/3·2/3 지점(w·e)을 다 지나고 출발선(진행 거리 0)을 앞으로 넘으면 한 바퀴. prevS = 지난 프레임 진행 거리
+  const lap = { start: 0, w: false, e: false, prevS: -1, best: 0 };
   const ghost = new Ghost(world.scene);
   const myCar = () => carOf(profile.account?.look.equipped.car).id;
   const plazaZ = HALL_BOX.maxZ + FACADE_DEPTH + 1.2;
@@ -425,7 +434,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         raceLap = 0;
         lap.start = 0;
         lap.w = lap.e = false;
-        lap.prevX = msg.x;
+        lap.prevS = -1;
         ghost.stop();
         break;
       }
@@ -616,7 +625,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       const tnow = performance.now();
       if (inZone && !race.locked) {
         for (const p of BOOST_PADS) {
-          if (Math.abs(prevX - p.x) < 3 && Math.abs(prevZ - p.z) < 2.6) {
+          if (onPad(p, prevX, prevZ)) {
             if (tnow > boostUntil) {
               sfx.boom();
               hud.toast('⚡ 부스트!', 'big');
@@ -670,13 +679,17 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       const fovGoal = boosting ? 1.12 : 1;
       rig.fovKick += (fovGoal - rig.fovKick) * (1 - Math.exp(-6 * dt));
       moving = Math.abs(carSpeed) > 0.3;
-      // 랩: 서쪽·동쪽 끝을 다 돌고 출발선을 지나면 한 바퀴
-      const { x0, x1, r, half } = CIRCUIT;
-      if (Math.abs(circuitOffset(pos.x, pos.z)) < half + 2) {
-        if (pos.x < x0 - r * 0.6) lap.w = true;
-        if (pos.x > x1 + r * 0.6) lap.e = true;
+      // 랩: 트랙 1/3·2/3 지점을 다 지나고 출발선을 앞으로 넘으면 한 바퀴
+      const near = trackNearest(pos.x, pos.z);
+      const ns = ((near.s % CIRCUIT_LENGTH) + CIRCUIT_LENGTH) % CIRCUIT_LENGTH;
+      const onRoad = Math.abs(near.off) < TRACK_HALF + 3;
+      if (onRoad) {
+        if (ns > CIRCUIT_LENGTH * 0.3 && ns < CIRCUIT_LENGTH * 0.4) lap.w = true;
+        if (ns > CIRCUIT_LENGTH * 0.6 && ns < CIRCUIT_LENGTH * 0.7) lap.e = true;
       }
-      if ((lap.prevX - START_X) * (pos.x - START_X) < 0 && pos.z > r - half - 1.5 && pos.z < r + half + 1.5) {
+      const crossed = onRoad && lap.prevS > CIRCUIT_LENGTH * 0.9 && ns < CIRCUIT_LENGTH * 0.1;
+      lap.prevS = onRoad ? ns : -1;
+      if (crossed) {
         const t = performance.now();
         if (lap.start && lap.w && lap.e) {
           net.send({ t: 'lap', ms: Math.round(t - lap.start) });
@@ -693,7 +706,6 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         if (race.racing) ghost.stop();
         else ghost.begin(t, myCar());
       }
-      lap.prevX = pos.x;
       ghost.update(performance.now(), pos.x, pos.z, facing);
       const kmh = Math.round(Math.abs(carSpeed) * 3.6);
       const cur = race.driftBattle ? `배틀 ${Math.ceil(race.leftMs / 1000)}초 · 내 점수 ${race.myScore.toLocaleString()}` : race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
@@ -737,6 +749,11 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     }
 
     for (const [id, p] of players) if (id !== welcome.you) p.avatar.follow(dt);
+    if (minimap) {
+      const others: { x: number; z: number }[] = [];
+      for (const [id, p] of players) if (id !== welcome.you) others.push(p.avatar.root.position);
+      minimap.update(dt, { x: pos.x, z: pos.z, rot: me.avatar.root.rotation.y }, others);
+    }
 
     // 가까운 테이블 안내
     if (!atTable) {

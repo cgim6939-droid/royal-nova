@@ -1444,3 +1444,31 @@ body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
 .bet-amts button { padding: 5px 0; border-radius: 8px; font-size: 11px; font-weight: 800; }
 .bet-amts button.on { background: var(--gold-grad); color: #2a1d05; }
 .bet-mine { margin-top: 6px; font-size: 11px; color: #9ff0bf; line-height: 1.4; }
+
+/* 노바 서킷 미니맵: 오른쪽 위 순위표 아래 */
+.minimap {
+  position: fixed;
+  right: 12px;
+  top: 92px;
+  z-index: 5;
+  pointer-events: none;
+  background: rgba(10, 8, 18, 0.55);
+  border: 1px solid rgba(255, 207, 58, 0.25);
+  border-radius: 12px;
+  backdrop-filter: blur(4px);
+}
+.minimap.hidden { display: none; }
+@media (max-width: 900px), (max-height: 500px) {
+  /* 휴대폰: 오른쪽 버튼 줄과 안 겹치게 순위표 왼쪽 위로 */
+  .minimap { top: 8px; right: 150px; opacity: 0.85; }
+}
+
+/* 가로로 눕힌 휴대폰처럼 화면이 낮으면: 카드가 화면보다 커도 스크롤로 아래 버튼까지 닿게 */
+.screen { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+@media (max-height: 600px) {
+  .screen { align-items: start; padding: 10px 0; }
+  .login-card { padding: 14px 20px; gap: 8px; }
+  .login-card .logo { font-size: 28px; }
+  .login-card h1 { font-size: 22px; }
+  .login-card .sub { display: none; }
+}

@@ -84,11 +84,13 @@ export const ITEMS: ItemDef[] = [
   { id: 'collector', name: '수집왕 배지', slot: 'trophy', price: 0, emoji: '📜', desc: '랜덤 박스 도감을 다 채웠다', rarity: l, hidden: true },
   { id: 'season_champ', name: '시즌 챔피언 메달', slot: 'trophy', price: 0, emoji: '🥇', desc: '주간 시즌 1위', rarity: l, hidden: true },
   // 차 (장착하면 노바 서킷 방에서 탄다. 성능은 shared/cars.ts)
-  { id: 'car_sedan', name: '패밀리 세단', slot: 'car', price: 12_000, emoji: '🚗', desc: '최고 61km/h · 크롬 휠, 무난하다', rarity: c },
-  { id: 'car_suv', name: '블랙 SUV', slot: 'car', price: 40_000, emoji: '🚙', desc: '최고 68km/h · 루프랙, 빨간 캘리퍼', rarity: c },
-  { id: 'car_sport', name: '레드 스포츠카', slot: 'car', price: 150_000, emoji: '🏎️', desc: '최고 86km/h · 레이싱 줄무늬, 쿼드 머플러', rarity: r },
-  { id: 'car_super', name: '골드 슈퍼카', slot: 'car', price: 800_000, emoji: '🚘', desc: '최고 108km/h · 카본 지붕, 금색 휠', rarity: e },
-  { id: 'car_hyper', name: '네온 하이퍼카', slot: 'car', price: 5_000_000, emoji: '🛸', desc: '최고 133km/h · 오색 도장, 네온 라인', rarity: l },
+  { id: 'car_sedan', name: '블랙 오프로더', slot: 'car', price: 15_000, emoji: '🚙', desc: '최고 61km/h · 각진 정통 SUV, 스페어타이어', rarity: c },
+  { id: 'car_suv', name: '사이버 픽업', slot: 'car', price: 45_000, emoji: '🛻', desc: '최고 70km/h · 스테인리스 쐐기 픽업, 전기 토크', rarity: c },
+  { id: 'car_sport', name: '웨지 클래식', slot: 'car', price: 150_000, emoji: '🏎️', desc: '최고 86km/h · 80년대 쐐기 모양 스포츠카', rarity: r },
+  { id: 'car_gt', name: 'GT 쿠페', slot: 'car', price: 320_000, emoji: '🏎️', desc: '최고 95km/h · 사륜구동 그랜드 투어러', rarity: r },
+  { id: 'car_rs', name: '레전드 V8', slot: 'car', price: 500_000, emoji: '🏁', desc: '최고 101km/h · 큰 리어 윙의 전설', rarity: e },
+  { id: 'car_super', name: 'V10 슈퍼카', slot: 'car', price: 800_000, emoji: '🚘', desc: '최고 108km/h · 날카로운 미드십 V10', rarity: e },
+  { id: 'car_hyper', name: '콘셉트 하이퍼카', slot: 'car', price: 5_000_000, emoji: '🛸', desc: '최고 133km/h · 미래에서 온 콘셉트카', rarity: l },
   { id: 'nova_trophy', name: '로열 노바 트로피', slot: 'trophy', price: 100_000_000, emoji: '🏆', desc: '진짜 끝판왕만', rarity: l },
 ];
 

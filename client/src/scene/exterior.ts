@@ -38,7 +38,8 @@ export function buildExterior(scene: THREE.Scene): Exterior {
   plaza.rotation.x = -Math.PI / 2;
   add(root, plaza, 0, 0.001, front + plazaD / 2);
   // 비에 젖은 듯 반짝이는 큰 땅 (도로 포함)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: asphaltTexture(80, 80), roughness: 0.35, metalness: 0.2 }));
+  // 맨 아래 땅: 위에 깔리는 광장·서킷 바닥이 항상 이기게 뒤로 민다 (겹쳐 깜빡임 방지)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: asphaltTexture(80, 80), roughness: 0.35, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
   ground.rotation.x = -Math.PI / 2;
   add(root, ground, 0, -0.01, 0);
   // 차선
@@ -368,9 +369,9 @@ function skyline(root: THREE.Group) {
     b.userData.noShadow = true;
     // 길 건너편 (앞) 과 양옆 뒤쪽
     const ring = i < 30;
-    // 동쪽은 서킷 너머로 밀어 둔다
-    const x = ring ? -150 + i * 10.5 + Math.random() * 4 : i % 2 ? 140 + Math.random() * 50 : -(70 + Math.random() * 60);
-    const z = ring ? 62 + Math.random() * 50 : -40 + Math.random() * 80;
+    // 동쪽은 서킷 구역 너머로 밀어 둔다 (트랙·관중석 위로 솟지 않게)
+    const x = ring ? -150 + i * 10.5 + Math.random() * 4 : i % 2 ? CIRCUIT_ZONE.maxX + 40 + Math.random() * 50 : -(70 + Math.random() * 60);
+    const z = ring ? 62 + Math.random() * 50 : i % 2 ? CIRCUIT_ZONE.minZ + Math.random() * (CIRCUIT_ZONE.maxZ - CIRCUIT_ZONE.minZ) : -40 + Math.random() * 80;
     add(root, b, x, h / 2, z);
     if (Math.random() < 0.4) {
       const strip = new THREE.Mesh(softBox(w + 0.2, 0.3, d + 0.2), glow(neon[i % neon.length], 3));

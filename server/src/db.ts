@@ -1,6 +1,7 @@
 // 계정·세션·칩 저장 (Node 내장 SQLite)
 // 비밀번호는 scrypt(솔트 포함)로 해시해서 저장하고, 로그인하면 세션 토큰을 발급한다.
 
+import { TRACK_LENGTH } from '../../shared/track.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -121,6 +122,15 @@ export class AccountStore {
     this.db.exec('DELETE FROM goods WHERE account_id NOT IN (SELECT id FROM accounts)');
     this.db.exec('DELETE FROM market WHERE seller_id NOT IN (SELECT id FROM accounts)');
     this.db.exec('DELETE FROM race_stats WHERE account_id NOT IN (SELECT id FROM accounts)');
+    // 서킷 트랙이 바뀌면 예전 트랙의 랩 기록은 비교가 안 되니 지운다 (트랙 길이로 버전을 정한다)
+    this.db.exec('CREATE TABLE IF NOT EXISTS track_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    const track = String(Math.round(TRACK_LENGTH));
+    const had = (this.db.prepare("SELECT v FROM track_meta WHERE k = 'track'").get() as { v: string } | undefined)?.v;
+    if (had !== track) {
+      this.db.exec('DELETE FROM laps');
+      this.db.exec('UPDATE race_stats SET best = 0');
+      this.db.prepare("INSERT INTO track_meta (k, v) VALUES ('track', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(track);
+    }
   }
 
   /** 여러 줄을 한 번에: 중간에 실패하면 모두 되돌린다 */

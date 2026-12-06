@@ -55,7 +55,7 @@ export class CameraRig {
   avatarOpacity = 1;
 
   constructor(private physics: ClientPhysics) {
-    this.camera = new THREE.PerspectiveCamera(LANDSCAPE_VFOV, 1, 0.08, 700);
+    this.camera = new THREE.PerspectiveCamera(LANDSCAPE_VFOV, 1, 0.2, 700) // near 를 너무 작게 두면 먼 바닥끼리 깜빡인다;
   }
 
   resize(w: number, h: number) {

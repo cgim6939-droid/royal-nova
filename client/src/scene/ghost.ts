@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { carOf } from '../../../shared/cars.ts';
-import { carModel } from './car3d.ts';
+import { carModel, onCarSwap } from './car3d.ts';
 
 const KEY = 'casino.ghost.v1';
 const STEP = 100; // ms
@@ -116,7 +116,8 @@ export class Ghost {
     if (this.model) this.scene.remove(this.model);
     // 푸르스름한 반투명 유령 차
     const m = carModel(carOf(car), '#8fd3ff');
-    m.traverse((o) => {
+    // glb 를 나중에 받으면 모양이 바뀌니 그때 다시 유령 재질로
+    onCarSwap(m, () => m.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = false;
@@ -125,7 +126,7 @@ export class Ghost {
       mat.opacity = 0.32;
       mat.depthWrite = false;
       mesh.material = mat;
-    });
+    }));
     m.visible = false;
     this.scene.add(m);
     this.model = m;

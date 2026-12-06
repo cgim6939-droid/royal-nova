@@ -39,6 +39,19 @@ docs/     이 문서들
 
 살롱을 넣어 물체가 늘었지만, 캐릭터 재질을 가볍게 바꾸고(비싼 Physical 재질 560개 → 219개) 타워 발판을 인스턴스로 묶어 늘어난 양을 줄였어요.
 
+## 노바 서킷 (`shared/track.ts`, `client/src/scene/circuit/`)
+- 트랙 모양은 `shared/track.ts` 하나가 정해요. 제어점 → Catmull-Rom 곡선 → 400번 고르게 펴기 → 1.5m 간격 점(`TRACK`). 서버(랩 검사·트랙 버전)와 화면(바닥·미니맵·랩 판정·그리드)이 같은 점을 써요.
+- `trackNearest(x, z)`는 지난번 찾은 점 근처만 보고, 16m 넘게 떨어졌을 때만 전체를 훑어요.
+- 바닥(`circuit/track3d.ts`)은 가운뎃선을 따라가는 띠예요. 층마다 높이(잔디 0, 자갈 0.012, 아스팔트 0.024, 선 0.034, 출발선 0.038m)와 `polygonOffset`을 같이 다르게 줘서 겹친 바닥이 깜빡이며 깨지지 않게(z-fighting) 했어요. 급한 코너 안쪽은 띠가 접히지 않게 옆 폭을 반지름의 85% 안으로 줄여요.
+- 풍경(`circuit/scenery.ts`)의 관중·나무·조명탑은 InstancedMesh 라 서킷 전체가 그리기 호출 약 85번, 삼각형 약 34만 개예요 (1280×720, 높음).
+- 카메라 near 는 0.2 예요. 더 작으면 먼 바닥끼리 깊이 정밀도가 모자라 깜빡여요. 맨 아래 바깥 땅은 `polygonOffset` 으로 뒤로 밀어 둬요.
+
+## 자동차 모델 (`client/src/scene/carGlb.ts`, `tools/cars/shrink.mjs`)
+- glb 는 예전 자동차 게임의 Blender 스크립트로 만든 것을 `tools/cars/shrink.mjs`(gltf-transform + meshoptimizer: 용접·단순화·양자화·meshopt 압축)로 줄여서 `client/public/cars/`에 둬요. 화면에서는 `MeshoptDecoder`로 풀고, 합치기(bake)가 되게 Float32 로 되돌려요.
+- 앞이 +x 라서 90° 돌려 세워요. 바퀴 노드 `Wheel_FL/FR/RL/RR`는 피벗(조향) → 회전(구르기, z축) 순서로 다시 묶어요.
+- 몸체 겉에 붙은 라이트 재질은 몸체와 깊이가 같아 깜빡이니 `polygonOffset`으로 살짝 앞으로 당겨요. 점선처럼 깨져 보이던 이음선(Seam) 메시는 빼요.
+- 여러 차가 같은 glb 지오메트리를 나눠 써서, 차를 지울 때는 `disposeCar`(공유 지오메트리는 안 지움)를 써요.
+
 ## 캐릭터 (`client/src/scene/figure.ts`)
 - 작은 머리와 긴 다리의 패션 모델 비율이에요(골반 높이 1.0m). 여성 체형은 어깨가 좁고 허리가 잘록하며 키가 5% 작아요.
 - 재질은 기본이 매트한 천이고, 가죽·구두·보석처럼 광택이 필요한 곳만 clearcoat·sheen을 써요.

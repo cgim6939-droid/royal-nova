@@ -6,7 +6,7 @@ import type { Look } from '../../../shared/look.ts';
 import { ITEM_BY_ID } from '../../../shared/items.ts';
 import { EMOJI_EMOTE, Figure } from './figure.ts';
 import { carOf, paintOf } from '../../../shared/cars.ts';
-import { animateCar, carModel } from './car3d.ts';
+import { animateCar, carModel, disposeCar } from './car3d.ts';
 import { tireFx } from './tireFx.ts';
 
 export class Avatar {
@@ -94,7 +94,7 @@ export class Avatar {
     const color = paintOf(def, this.paint);
     if (this.parked && (this.parked.userData.carId !== def.id || this.parked.userData.color !== color)) {
       this.root.remove(this.parked);
-      this.parked.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      disposeCar(this.parked);
       this.parked = null;
     }
     if (!this.parked) {
