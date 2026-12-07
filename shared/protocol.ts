@@ -234,6 +234,10 @@ export type ServerMsg =
   /** 황금 칩 러시: warn = 곧 쏟아짐, live = 칩이 깔려 있음, end = 끝 (board = 이번 러시에서 주운 칩 순위). left 는 남은 ms */
   | { t: 'gold'; phase: 'warn' | 'live' | 'end'; coins: GoldCoin[]; left: number; board?: { name: string; amount: number }[] }
   | { t: 'gold:take'; coin: number; id: string; name: string; amount: number; big: boolean }
+  /** 🔥 피버 타임: game 이 지금 뜨거운 테이블 (없으면 null), left 는 남은 ms */
+  | { t: 'fever'; game: GameId | null; left: number }
+  /** 피버 테이블에서 따서 받은 보너스 (본인에게만) */
+  | { t: 'fever:bonus'; game: GameId; amount: number }
   | { t: 'race:grid'; x: number; z: number; rotY: number }
   | { t: 'race:result'; results: RaceResult[]; fee: number }
   /** 내 배팅 결과 (돌려받으면 refund) */

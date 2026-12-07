@@ -1394,8 +1394,19 @@ button.wide { width: 100%; padding: 11px; border-radius: 14px; flex: none; }
 .gold-countdown span { display: block; font-weight: 800; font-size: 15px; text-shadow: 0 1px 4px #000; }
 @keyframes goldtick { 0% { transform: scale(1.35); opacity: .6; } 20% { transform: scale(1); opacity: 1; } }
 body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
+/* 🔥 피버 타임 배너 (잭팟 전광판 자리) */
+.fever-banner { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 26; pointer-events: none; white-space: nowrap;
+  padding: 7px 18px; border-radius: 999px; font-weight: 800; font-size: 14px; color: #ffe2c4;
+  background: linear-gradient(180deg, rgba(90, 22, 4, .92), rgba(40, 8, 2, .92)); border: 1px solid rgba(255, 120, 40, .8);
+  box-shadow: 0 0 22px rgba(255, 90, 20, .5); animation: feverpulse 0.9s ease-in-out infinite; }
+.fever-banner b { color: #ffb14a; }
+.fever-banner span { margin-left: 8px; font-variant-numeric: tabular-nums; color: #fff; }
+.fever-banner span.hurry { color: #ff6b6b; animation: goldhurry .5s steps(2) infinite; }
+@keyframes feverpulse { 50% { box-shadow: 0 0 36px rgba(255, 90, 20, .85); } }
+body:has(.fever-banner:not(.hidden)) .jackpot-ticker { display: none; }
 @media (max-width: 760px), (pointer: coarse) {
   .gold-banner { top: calc(var(--safe-t) + 174px); font-size: 12px; padding: 5px 12px; }
+  .fever-banner { top: calc(var(--safe-t) + 140px); font-size: 12px; padding: 5px 12px; }
   .gold-arrow { top: calc(var(--safe-t) + 208px); }
   .gold-countdown { padding: 12px 22px 10px; }
   .gold-countdown small { letter-spacing: .12em; font-size: 12px; }

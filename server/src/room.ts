@@ -4,11 +4,12 @@ import { Yut } from './games/yut.ts';
 import type { WebSocket } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DUEL_MIN, DUEL_TIMEOUT_MS, duelPot } from '../../shared/extras.ts';
-import { SPAWN, WORLD } from '../../shared/world.ts';
+import { SPAWN, TABLES, WORLD } from '../../shared/world.ts';
 import { CIRCUIT_ZONE, PARKING, carOf } from '../../shared/cars.ts';
 import type { RoomKind } from '../../shared/protocol.ts';
 import { Race } from './race.ts';
 import { GoldRush } from './goldrush.ts';
+import { Fever } from './fever.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -126,6 +127,23 @@ export class Room implements GameHost {
     },
     { firstMs: Number(process.env.GOLD_FIRST_MS) || undefined, everyMs: Number(process.env.GOLD_EVERY_MS) || undefined },
   );
+  /** 🔥 피버 타임 (도박장만): 테이블 하나가 1분 동안 당첨금 보너스. FEVER_FIRST_MS / FEVER_EVERY_MS 로 간격을 바꿀 수 있다 */
+  readonly fever = new Fever(
+    {
+      broadcast: (msg) => this.broadcast(msg),
+      sendTo: (pid, msg) => this.sendTo(pid, msg),
+      system: (text) => this.system(text),
+      credit: (pid, n) => this.credit(pid, n),
+      betCap: (pid) => this.betCap(pid),
+      playable: () => {
+        if (this.kind !== 'casino') return [];
+        const top = Math.max(0, ...this.online().map((m) => m.level));
+        return TABLES.filter((t) => t.open && GAME_UNLOCK[t.game] <= top).map((t) => t.game);
+      },
+      tableName: (g) => TABLES.find((t) => t.game === g)?.name ?? g,
+    },
+    { firstMs: Number(process.env.FEVER_FIRST_MS) || undefined, everyMs: Number(process.env.FEVER_EVERY_MS) || undefined },
+  );
   /** 슬롯 잭팟 추첨 (server.ts 가 판돈을 관리한다) */
   onJackpot: (accountId: number, nickname: string, bet: number) => number = () => 0;
   kind: RoomKind = 'casino';
@@ -166,6 +184,7 @@ export class Room implements GameHost {
         if (amount <= 0) return;
         this.credit(pid, amount);
         activity(pid, 'win', amount);
+        this.fever.won(pid, game, amount);
       },
       refund: (pid, amount) => this.credit(pid, amount),
       sendTo: (pid, msg) => this.sendTo(pid, msg),
@@ -257,6 +276,7 @@ export class Room implements GameHost {
     this.broadcast({ t: 'playerJoined', player: this.info(member) }, member.id);
     if (this.race.view()) this.send(member, { t: 'race', race: this.race.view() });
     this.gold.sendState(member.id);
+    this.fever.sendState(member.id);
     this.system(`${nickname}님이 들어왔어요`);
     return member;
   }
@@ -573,6 +593,7 @@ export class Room implements GameHost {
   dispose() {
     this.race.dispose();
     this.gold.dispose();
+    this.fever.dispose();
     this.sicbo.dispose();
     for (const g of this.games.values()) g.dispose();
   }
