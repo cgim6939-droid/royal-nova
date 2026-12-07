@@ -17,7 +17,7 @@ export class LottoUi {
 
   constructor(private net: Net, private toast: (text: string, kind?: 'big' | 'bad') => void) {
     this.card.className = 'lotto-card hidden';
-    this.card.innerHTML = '<div class="lt-head">🎟️ 행운 추첨 <span></span></div><div class="lt-prize"></div><div class="lt-info"></div><button class="small">🎟️ 추첨권 사기 · 100칩</button>';
+    this.card.innerHTML = '<div class="lt-head">🎟️ 행운 추첨 <span></span></div><div class="lt-prize"></div><div class="lt-info"></div><button class="small"></button>';
     this.card.querySelector('button')!.onclick = () => net.send({ t: 'lotto:buy' });
     (document.getElementById('board') ?? document.body).appendChild(this.card);
   }
@@ -59,7 +59,7 @@ export class LottoUi {
     const b = this.card.querySelector('button')!;
     b.classList.toggle('hidden', !sell);
     b.disabled = v.mine >= LOTTO.maxPer;
-    b.textContent = v.mine >= LOTTO.maxPer ? `🎟️ ${LOTTO.maxPer}장 다 샀어요` : `🎟️ 추첨권 사기 · ${LOTTO.price}칩`;
+    b.textContent = v.mine >= LOTTO.maxPer ? `🎟️ ${LOTTO.maxPer}장 다 샀어요` : `🎟️ 한 장 사기 · ${LOTTO.price}칩`;
   }
 
   /** 가운데 연출: 이름을 빠르게 돌리다가 점점 느려져 당첨자에서 멈춘다 */

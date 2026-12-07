@@ -10,6 +10,7 @@ import { profile } from './ui/profile.ts';
 import { preview } from './ui/preview.ts';
 import { Phone } from './ui/phone.ts';
 import { installRipples } from './ui/fx.ts';
+import { bindInstallButton, setupInstall } from './ui/install.ts';
 import { setLoading, startLoadingScreen } from './ui/loading.ts';
 import { showroom } from './ui/showroom.ts';
 import { showJackpotWin } from './ui/jackpot.ts';
@@ -32,6 +33,10 @@ let pendingJoin: { code: string; name: string } | null = null;
 let inGame = false;
 
 installRipples();
+setupInstall();
+// 서버에 닿기 전에도 (깨어나는 중에도) 버튼이 보이게 먼저 붙인다
+bindInstallButton($('menu-install'));
+bindInstallButton($('auth-install'));
 startLoadingScreen();
 setLoading(0.08, '접속 중…');
 main();

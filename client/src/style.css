@@ -1406,7 +1406,8 @@ body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
 body:has(.fever-banner:not(.hidden)) .jackpot-ticker { display: none; }
 @media (max-width: 760px), (pointer: coarse) {
   .gold-banner { top: calc(var(--safe-t) + 174px); font-size: 12px; padding: 5px 12px; }
-  .fever-banner { top: calc(var(--safe-t) + 140px); font-size: 12px; padding: 5px 12px; }
+  /* 휴대폰: 위쪽은 순위표·추첨 카드 자리라, 피버 중에는 숨는 잭팟 전광판 자리(아래)에 */
+  .fever-banner { top: auto; bottom: calc(150px + var(--safe-b)); font-size: 12px; padding: 5px 12px; }
   .gold-arrow { top: calc(var(--safe-t) + 208px); }
   .gold-countdown { padding: 12px 22px 10px; }
   .gold-countdown small { letter-spacing: .12em; font-size: 12px; }
@@ -1501,7 +1502,7 @@ body:has(.fever-banner:not(.hidden)) .jackpot-ticker { display: none; }
 .lotto-card .lt-prize { margin: 3px 0 1px; }
 .lotto-card .lt-prize b { font: 900 18px/1.1 Georgia, serif; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
 .lotto-card .lt-info { color: rgba(255, 255, 255, .7); font-size: 11px; }
-.lotto-card button { width: 100%; margin-top: 6px; white-space: nowrap; }
+.lotto-card button { width: 100%; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes lottoglow { 50% { box-shadow: 0 0 22px rgba(190, 100, 255, .6); } }
 .lotto-draw { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%); z-index: 45; text-align: center; min-width: 260px;
   padding: 16px 30px 14px; border-radius: 22px; color: #fff; background: radial-gradient(ellipse at center, rgba(60, 16, 90, .94), rgba(18, 4, 30, .9));
@@ -1518,3 +1519,16 @@ body:has(.fever-banner:not(.hidden)) .jackpot-ticker { display: none; }
   .lotto-draw { min-width: 200px; padding: 12px 20px 10px; }
   .lotto-draw b { font-size: 26px; }
 }
+
+/* ───────── 📲 홈 화면에 추가 ───────── */
+.install-btn { white-space: nowrap; background: linear-gradient(180deg, #f2c94c, #c9962a); color: #1a1206; border: 0; font-weight: 800; }
+.login-card .install-btn { width: 100%; margin-top: 8px; background: transparent; color: var(--gold-hi); border: 1px solid rgba(242, 201, 76, .5); }
+.install-btn.hidden { display: none; }
+.install-guide { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .6); backdrop-filter: blur(3px); }
+.install-guide .card { max-width: 360px; width: 100%; padding: 20px 22px; }
+.install-guide h3 { margin: 0 0 6px; color: var(--gold-hi); }
+.install-guide p { margin: 0 0 10px; font-size: 13px; color: rgba(255, 255, 255, .75); }
+.install-guide ol { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.install-guide b { color: var(--gold-hi); }
+.install-guide button { width: 100%; }
+@media (max-width: 560px) { .menu-top .install-btn .ib-text { display: none; } }
