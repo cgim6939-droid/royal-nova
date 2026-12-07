@@ -52,14 +52,14 @@ export class LottoUi {
     const sell = v.phase === 'sell';
     this.card.querySelector('.lt-head span')!.textContent = sell ? `${sec}초` : '추첨 중…';
     this.card.querySelector('.lt-head span')!.className = sell && sec <= 10 ? 'hurry' : '';
-    this.card.querySelector('.lt-prize')!.innerHTML = `당첨금 <b>${v.prize.toLocaleString()}</b>칩`;
+    this.card.querySelector('.lt-prize')!.innerHTML = v.tickets ? `당첨금 <b>${v.prize.toLocaleString()}</b>칩` : `한 장 <b>${LOTTO.price}</b>칩 · 첫 장을 사 보세요`;
     const chance = v.tickets ? Math.round((v.mine / v.tickets) * 100) : 0;
     this.card.querySelector('.lt-info')!.textContent =
       `${v.buyers}명 · ${v.tickets}장${v.mine ? ` · 내 ${v.mine}장 (${chance}%)` : ''}${sell && v.buyers < 2 ? ' · 2명부터 보너스' : ''}`;
     const b = this.card.querySelector('button')!;
     b.classList.toggle('hidden', !sell);
     b.disabled = v.mine >= LOTTO.maxPer;
-    b.textContent = v.mine >= LOTTO.maxPer ? `🎟️ ${LOTTO.maxPer}장 다 샀어요` : `🎟️ 한 장 사기 · ${LOTTO.price}칩`;
+    b.innerHTML = v.mine >= LOTTO.maxPer ? `🎟️ ${LOTTO.maxPer}장 다 샀어요` : `🎟️ <span class="lt-long">한 장 사기 · </span>${LOTTO.price}칩`;
   }
 
   /** 가운데 연출: 이름을 빠르게 돌리다가 점점 느려져 당첨자에서 멈춘다 */

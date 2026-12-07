@@ -43,8 +43,8 @@ export class FeverView {
 
   constructor(scene: THREE.Scene, private toast: (text: string, kind?: 'big' | 'bad') => void) {
     const fire = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    this.outer = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, 9, 24, 1, true), fire('#ff5a14', 0.16));
-    this.inner = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.3, 7, 18, 1, true), fire('#ffc04a', 0.2));
+    this.outer = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.2, 9, 24, 1, true), fire('#ff5a14', 0.09));
+    this.inner = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 1.3, 7, 18, 1, true), fire('#ffc04a', 0.11));
     this.outer.position.y = 4.5;
     this.inner.position.y = 3.5;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(2.1, 2.5, 48), fire('#ff7a1a', 0.7));

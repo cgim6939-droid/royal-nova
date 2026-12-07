@@ -66,4 +66,11 @@ w.__close = () => {
   camera.lookAt(-4.4, 1.3, 0);
   figs.forEach((f) => (f.root.rotation.y = Math.PI));
 };
+/** 음료 들기 확인용 */
+w.__drink = async () => {
+  const { drinkProp } = await import('../scene/drinkProp.ts');
+  const ids = ['beer', 'highball', 'mojito', 'martini', 'champagne'];
+  figs.forEach((f, i) => f.setHeld(drinkProp(ids[i % ids.length])));
+};
+w.__sip = () => figs.forEach((f) => f.sip());
 void t;

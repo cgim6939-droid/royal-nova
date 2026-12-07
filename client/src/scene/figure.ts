@@ -111,6 +111,11 @@ function outfitFor(look: Look): Outfit {
 
 const shade = (hex: string, k: number) => new THREE.Color(hex).multiplyScalar(k).getStyle();
 
+const _q1 = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _q3 = new THREE.Quaternion();
+const _xAxis = new THREE.Vector3(1, 0, 0);
+
 export class Figure {
   readonly root = new THREE.Group();
   private j = {} as Record<JointName, THREE.Group>;
@@ -122,6 +127,10 @@ export class Figure {
   private time = Math.random() * 10;
   private walk = 0;
   private phoneOn = false;
+  /** 왼손에 든 음료 (바에서 주문) */
+  private held: THREE.Object3D | null = null;
+  private sipIn = 4;
+  private sipT = -1;
   private emote: { kind: Emote; t: number } | null = null;
   private gaze = { yaw: 0, pitch: 0, next: 2 };
   private opacity = 1;
@@ -155,6 +164,7 @@ export class Figure {
     this.compact();
     for (const [k, e] of saved) this.j[k]?.rotation.copy(e);
     this.setPhone(this.phoneOn);
+    if (this.held) this.j.lHand.add(this.held);
     this.setOpacity(this.opacity);
   }
 
@@ -982,6 +992,24 @@ export class Figure {
     if (this.phoneObj) this.phoneObj.visible = open;
   }
 
+  /** 왼손에 음료를 든다 (null 이면 내려놓는다). 잔은 늘 똑바로 서 있고 가끔 한 모금 마신다 */
+  setHeld(obj: THREE.Object3D | null) {
+    this.held?.removeFromParent();
+    this.held = obj;
+    if (obj) {
+      obj.position.set(0, -0.075, 0.035);
+      obj.scale.setScalar(1.25);
+      this.j.lHand.add(obj);
+      this.sipIn = 2 + Math.random() * 3;
+      this.sipT = -1;
+    }
+  }
+
+  /** 지금 한 모금 */
+  sip() {
+    if (this.held && this.sipT < 0) this.sipT = 0;
+  }
+
   playEmote(kind: Emote) {
     this.emote = { kind, t: 0 };
   }
@@ -1092,6 +1120,22 @@ export class Figure {
       if (screen) (screen.material as THREE.MeshBasicMaterial).color.setHSL(0.55, 0.8, 0.62 + Math.sin(this.time * 3) * 0.05);
     }
 
+    // 음료 들기: 왼팔을 굽혀 가슴 앞에 잔을 들고, 가끔 입으로 가져가 한 모금
+    let sip = 0;
+    if (this.held) {
+      if (this.sipT < 0 && (this.sipIn -= dt) <= 0) this.sipT = 0;
+      if (this.sipT >= 0) {
+        this.sipT += dt;
+        sip = Math.sin(Math.min(1, this.sipT / 1.8) * Math.PI);
+        if (this.sipT >= 1.8) (this.sipT = -1), (this.sipIn = 5 + Math.random() * 6);
+      }
+      const w = 1 - a * 0.6;
+      this.set('lShoulder', 0.25 * w + sip * 0.6, 0, 0.04 - sip * 0.2);
+      this.set('lElbow', 1.5 * w + sip * 0.75, 0, 0);
+      this.set('lHand', 0, 0, 0);
+      if (sip > 0) this.set('head', 0.22 * sip, 0, 0);
+    }
+
     // 리액션
     if (this.emote) {
       const e = this.emote;
@@ -1157,6 +1201,12 @@ export class Figure {
       g.rotation.z += (e.z - g.rotation.z) * damp;
     }
     this.j.hips.position.y = HIP_Y + this.bodyLift - 0.012 * a;
+    // 잔은 손목이 어떻게 꺾이든 똑바로 세우고, 마실 때만 입 쪽으로 기울인다
+    if (this.held) {
+      const hand = this.j.lHand.getWorldQuaternion(_q1).invert();
+      const body = this.root.getWorldQuaternion(_q2);
+      this.held.quaternion.copy(hand.multiply(body)).multiply(_q3.setFromAxisAngle(_xAxis, -sip * 1.1));
+    }
     const breath = 1 + Math.sin(this.time * 2.1) * 0.012;
     this.j.spine.scale.set(1 + (breath - 1) * 0.5, breath, 1 + (breath - 1));
   }

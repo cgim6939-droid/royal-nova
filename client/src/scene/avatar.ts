@@ -8,6 +8,7 @@ import { EMOJI_EMOTE, Figure } from './figure.ts';
 import { carOf, paintOf } from '../../../shared/cars.ts';
 import { animateCar, carModel, disposeCar } from './car3d.ts';
 import { tireFx } from './tireFx.ts';
+import { drinkProp } from './drinkProp.ts';
 
 export class Avatar {
   readonly root = new THREE.Group();
@@ -16,6 +17,9 @@ export class Avatar {
   private overlay: HTMLDivElement;
   private phoneTag: HTMLDivElement;
   private bubbleTimer = 0;
+  /** 손에 든 음료가 남은 시간(초) */
+  private drinkLeft = 0;
+  private firstSip = 0;
   private lastPos: THREE.Vector3 | null = null;
   private speed = 0;
   private lastYaw = 0;
@@ -133,6 +137,13 @@ export class Avatar {
     this.phoneTag.classList.toggle('hidden', !open);
   }
 
+  /** 바에서 받은 음료를 ms 동안 든다 (null 이면 내려놓기) */
+  setDrink(id: string | null, ms = 0) {
+    this.figure.setHeld(id ? drinkProp(id) : null);
+    this.drinkLeft = id ? ms / 1000 : 0;
+    this.firstSip = id ? 0.9 : 0;
+  }
+
   say(text: string) {
     this.overlay.querySelector('.bubble')?.remove();
     const b = document.createElement('div');
@@ -158,6 +169,8 @@ export class Avatar {
 
   /** 실제 이동량으로 속도를 재서 걷기/달리기 동작을 고른다 (knownSpeed를 주면 그걸 쓴다) */
   animate(dt: number, knownSpeed?: number) {
+    if (this.drinkLeft > 0 && (this.drinkLeft -= dt) <= 0) this.figure.setHeld(null);
+    if (this.firstSip > 0 && (this.firstSip -= dt) <= 0) this.figure.sip();
     const p = this.root.position;
     const last = (this.lastPos ??= p.clone());
     const mdx = p.x - last.x, mdz = p.z - last.z;

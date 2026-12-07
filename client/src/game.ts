@@ -36,6 +36,8 @@ import { Ghost } from './scene/ghost.ts';
 import { GoldRushView } from './scene/goldRush.ts';
 import { FeverView } from './scene/fever.ts';
 import { LottoUi } from './ui/lotto.ts';
+import { BarMenu } from './ui/bar.ts';
+import { barDistance, nearBar } from '../../shared/drinks.ts';
 import { Ambience } from './ui/ambience.ts';
 import { preloadCars } from './scene/carGlb.ts';
 import { TRACK_HALF, trackNearest } from '../../shared/track.ts';
@@ -238,13 +240,19 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   };
 
   let nearest: TableSpot | null = null;
+  /** 바 앞에 서 있나 (E 로 음료 주문) */
+  let atBar = false;
+  const barMenu = new BarMenu(net, () => players.size, (t, k) => hud.toast(t, k), () => {
+    const p = me.avatar.root.position;
+    net.send({ t: 'move', x: round(p.x), z: round(p.z), rotY: round(me.avatar.root.rotation.y), moving: false, drive: false });
+  });
   const input = new Input(world.renderer.domElement, $('joystick'), {
     look: (dx, dy) => rig.rotate(dx, dy),
     zoom: (d) => rig.zoom(d),
-    interact: () => nearest && enterTable(nearest),
+    interact: () => (nearest ? enterTable(nearest) : atBar && !barMenu.isOpen && barMenu.open()),
     escape: () => leaveTable(),
   });
-  hud.onPrompt = () => (nearest ? enterTable(nearest) : canDriveHere() && toggleDrive());
+  hud.onPrompt = () => (nearest ? enterTable(nearest) : atBar ? barMenu.open() : canDriveHere() && toggleDrive());
 
   // ───────── 자동차 ─────────
   // 차는 메뉴의 노바 서킷 방에서만 탄다 (도박장 방은 도박만). 서킷 트랙 밖 잔디는 느리게.
@@ -423,7 +431,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // ───────── 서버 메시지 ─────────
   const handle = (msg: ServerMsg) => {
     if (duel.handle(msg)) return;
-    if (gold.handle(msg) || fever.handle(msg) || lotto.handle(msg)) return;
+    if (gold.handle(msg) || fever.handle(msg) || lotto.handle(msg) || barMenu.handle(msg)) return;
     switch (msg.t) {
       case 'race':
         race.stamp();
@@ -502,6 +510,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
       case 'phone':
         players.get(msg.id)?.avatar.setPhone(msg.open);
+        break;
+      case 'drink':
+        for (const id of msg.ids) players.get(id)?.avatar.setDrink(msg.drink, msg.ms);
+        if (msg.ids.length > 1) sfx.clink(0.05);
         break;
       case 'level': {
         const p = players.get(msg.id);
@@ -603,7 +615,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   setLoading(1, '입장! ✨');
   $('loading').classList.add('hidden');
   // 테스트·디버그용: 콘솔에서 내 위치 확인
-  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, room: () => welcome.room.code, drift: (pts: number) => { driftScore = pts; finishDrift(performance.now()); driftScore = 0; }, tp: (x: number, z: number, yaw: number) => { physics.teleport(x, z); facing = yaw; rig.yaw = yaw; } };
+  (window as unknown as { __casino: unknown }).__casino = { me: () => ({ x: me.info.x, z: me.info.z }), players: () => players.size, avatar: () => me.avatar, rig: () => rig, renderer: () => world.renderer, scene: () => world.scene, world: () => world, fx: (a: number, t: 0 | 1 | 2 | 3) => celebrate(a, t), enter: (g: GameId) => { leaveTable(); enterTable(TABLES.find((t) => t.game === g)!); }, send: (m: ClientMsg) => net.send(m), race: () => race.view, fever: () => fever.hot, room: () => welcome.room.code, drift: (pts: number) => { driftScore = pts; finishDrift(performance.now()); driftScore = 0; }, tp: (x: number, z: number, yaw: number) => { physics.teleport(x, z); facing = yaw; rig.yaw = yaw; } };
 
   // 서킷 방은 주차장에서 차에 탄 채로 시작한다
   if (circuitMode) {
@@ -765,6 +777,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     // 가까운 테이블 안내
     if (!atTable) {
       nearest = null;
+      atBar = false;
       if (driving) {
         hud.setPrompt(`${isMobile ? '탭해서' : 'C ·'} 차에서 내리기`);
       } else {
@@ -773,6 +786,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
           const d = distanceToTable(t, pos.x, pos.z);
           if (d < best) { best = d; nearest = t; }
         }
+        // 바와 테이블이 둘 다 가까우면 더 가까운 쪽 (식보 테이블이 바 옆에 있다)
+        if (nearest && !circuitMode && nearBar(pos.x, pos.z) && barDistance(pos.x) < best) nearest = null;
         if (nearest) {
           const need = GAME_UNLOCK[nearest.game];
           const locked = myLevel() < need;
@@ -780,6 +795,9 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
             locked ? `🔒 ${nearest.name} · Lv.${need}부터` : nearest.open ? `${isMobile ? '탭해서' : 'E ·'} ${nearest.name} 하기` : `${nearest.name} · 곧 오픈`,
             !nearest.open || locked,
           );
+        } else if (!circuitMode && nearBar(pos.x, pos.z)) {
+          atBar = true;
+          hud.setPrompt(`${isMobile ? '탭해서' : 'E ·'} 🍸 바에서 한 잔`);
         } else if (canDriveHere()) hud.setPrompt(`${isMobile ? '탭해서' : 'C ·'} 🚗 차 타기`);
         else hud.setPrompt(null);
       }

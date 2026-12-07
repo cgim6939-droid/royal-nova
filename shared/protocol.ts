@@ -189,6 +189,8 @@ export type ClientMsg =
   | { t: 'refill' }
   /** 🎟️ 행운 추첨권 한 장 사기 */
   | { t: 'lotto:buy' }
+  /** 🍸 바에서 음료 주문 (round: 방 사람 모두에게 한 잔씩) */
+  | { t: 'drink:order'; drink: string; round?: boolean }
   | { t: 'react'; emoji: string }
   | { t: 'duel:ask'; to: string; amount: number }
   | { t: 'duel:answer'; id: string; accept: boolean }
@@ -243,6 +245,10 @@ export type ServerMsg =
   | { t: 'fever:bonus'; game: GameId; amount: number }
   /** 🎟️ 행운 추첨 상태 (사람마다 내 장수가 달라서 한 사람씩 보낸다) */
   | { t: 'lotto'; v: LottoView }
+  /** ids 가 음료 drink 를 ms 동안 손에 든다 */
+  | { t: 'drink'; ids: string[]; drink: string; ms: number }
+  /** 내 주문 결과 (comp: 콤프로 무료) */
+  | { t: 'drink:ok'; drink: string; paid: number; comp: boolean; round: number }
   /** 뽑기 연출: names 를 돌리다가 ms 뒤에 winner 에서 멈춘다 */
   | { t: 'lotto:draw'; names: string[]; winner: string; amount: number; you: boolean; ms: number }
   | { t: 'race:grid'; x: number; z: number; rotY: number }

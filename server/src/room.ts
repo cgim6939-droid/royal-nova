@@ -11,6 +11,7 @@ import { Race } from './race.ts';
 import { GoldRush } from './goldrush.ts';
 import { Fever } from './fever.ts';
 import { Lotto } from './lotto.ts';
+import { Bar } from './bar.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -158,6 +159,21 @@ export class Room implements GameHost {
     },
     { firstMs: Number(process.env.LOTTO_FIRST_MS) || undefined, everyMs: Number(process.env.LOTTO_EVERY_MS) || undefined },
   );
+  /** 🍸 바 (도박장만): 음료 주문·한 턴 쏘기·콤프 */
+  readonly bar = new Bar({
+    broadcast: (msg) => this.broadcast(msg),
+    sendTo: (pid, msg) => this.sendTo(pid, msg),
+    system: (text) => this.system(text),
+    spend: (pid, n) => this.spend(pid, n),
+    nameOf: (pid) => this.nameOf(pid),
+    onlineIds: () => this.onlineIds(),
+    posOf: (pid) => {
+      const m = this.members.get(pid);
+      return m?.ws ? { x: m.x, z: m.z } : null;
+    },
+    open: () => this.kind === 'casino',
+    key: (pid) => String(this.members.get(pid)?.accountId ?? pid),
+  });
   /** 슬롯 잭팟 추첨 (server.ts 가 판돈을 관리한다) */
   onJackpot: (accountId: number, nickname: string, bet: number) => number = () => 0;
   kind: RoomKind = 'casino';
@@ -191,7 +207,10 @@ export class Room implements GameHost {
           return false;
         }
         const ok = this.spend(pid, amount);
-        if (ok) activity(pid, 'bet', amount);
+        if (ok) {
+          activity(pid, 'bet', amount);
+          this.bar.bet(pid, amount);
+        }
         return ok;
       },
       credit: (pid, amount) => {
@@ -292,6 +311,7 @@ export class Room implements GameHost {
     this.gold.sendState(member.id);
     this.fever.sendState(member.id);
     this.lotto.sendState(member.id);
+    this.bar.sendState(member.id);
     this.system(`${nickname}님이 들어왔어요`);
     return member;
   }
@@ -304,6 +324,7 @@ export class Room implements GameHost {
     for (const g of this.games.values()) g.leave?.(id);
     this.race.leave(id);
     this.gold.leave(id);
+    this.bar.leave(id);
     this.broadcast({ t: 'playerLeft', id });
     this.system(`${m.nickname}님이 나갔어요`);
   }
@@ -401,6 +422,9 @@ export class Room implements GameHost {
         this.system(`🎁 ${m.nickname}님이 ${to.nickname}님에게 ${got.toLocaleString()}칩을 선물했어요`);
         return;
       }
+      case 'drink:order':
+        fail(this.bar.order(id, String(msg.drink), !!msg.round));
+        return;
       case 'lotto:buy':
         fail(this.lotto.buy(id));
         return;
