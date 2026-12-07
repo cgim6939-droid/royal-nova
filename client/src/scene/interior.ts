@@ -54,7 +54,8 @@ export function buildInterior(scene: THREE.Scene): Interior {
   // ── 바닥: 반짝이는 흑대리석 ──
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
-    new THREE.MeshPhysicalMaterial({ map: marbleTexture(w / 4, d / 4), roughness: 0.16, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.08 }),
+    // 위에서 비추는 방향광이 바닥에 비쳐 하얀 얼룩(블룸)처럼 보이지 않게, 반사는 은은하고 넓게
+    new THREE.MeshPhysicalMaterial({ map: marbleTexture(w / 4, d / 4), roughness: 0.24, metalness: 0.05, specularIntensity: 0.45, clearcoat: 0.45, clearcoatRoughness: 0.26 }),
   );
   floor.rotation.x = -Math.PI / 2;
   add(root, floor, cx, 0, cz);

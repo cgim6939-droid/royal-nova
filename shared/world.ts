@@ -51,6 +51,8 @@ export const ROPE = { x: 2.4, z0: 19.2, z1: 27 };
 export const BENCHES: [number, number, number][] = [[-10, 26.6, 0], [10, 26.6, 0], [-21.5, 33.6, Math.PI], [21.5, 33.6, Math.PI]];
 export const PLANTERS: [number, number][] = [[-4.4, 19.6], [4.4, 19.6], [-11, 19.6], [11, 19.6], [-26, 19.6], [26, 19.6]];
 export const SCULPTURE = { x: -25, z: 27 };
+/** 정문 양옆 경비원 (로프와 화단 사이) */
+export const GUARDS: [number, number][] = [[-3.05, 19.0], [3.05, 19.0]];
 export const VALET = { x: 25.5, z: 27, podiumX: 4, podiumZ: 26 };
 
 /** 딜러 자리가 있는 테이블 */
@@ -133,4 +135,5 @@ export const OBSTACLES: Obstacle[] = [
   { x: SCULPTURE.x, z: SCULPTURE.z, w: 2.6, d: 2.6, h: 1 },
   { x: VALET.x, z: VALET.z, w: 3, d: 4.6, h: 1.2 },
   { x: VALET.podiumX, z: VALET.podiumZ, w: 0.6, d: 0.5, h: 1.1 },
+  ...GUARDS.map(([x, z]) => ({ x, z, w: 0.55, d: 0.55, h: 1.9 })),
 ];

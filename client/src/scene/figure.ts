@@ -130,6 +130,7 @@ export class Figure {
   /** 왼손에 든 음료 (바에서 주문) */
   private held: THREE.Object3D | null = null;
   private sipIn = 4;
+  private canSip = true;
   private sipT = -1;
   private emote: { kind: Emote; t: number } | null = null;
   private gaze = { yaw: 0, pitch: 0, next: 2 };
@@ -993,9 +994,10 @@ export class Figure {
   }
 
   /** 왼손에 음료를 든다 (null 이면 내려놓는다). 잔은 늘 똑바로 서 있고 가끔 한 모금 마신다 */
-  setHeld(obj: THREE.Object3D | null) {
+  setHeld(obj: THREE.Object3D | null, canSip = true) {
     this.held?.removeFromParent();
     this.held = obj;
+    this.canSip = canSip;
     if (obj) {
       obj.position.set(0, -0.075, 0.035);
       obj.scale.setScalar(1.25);
@@ -1123,7 +1125,7 @@ export class Figure {
     // 음료 들기: 왼팔을 굽혀 가슴 앞에 잔을 들고, 가끔 입으로 가져가 한 모금
     let sip = 0;
     if (this.held) {
-      if (this.sipT < 0 && (this.sipIn -= dt) <= 0) this.sipT = 0;
+      if (this.canSip && this.sipT < 0 && (this.sipIn -= dt) <= 0) this.sipT = 0;
       if (this.sipT >= 0) {
         this.sipT += dt;
         sip = Math.sin(Math.min(1, this.sipT / 1.8) * Math.PI);
