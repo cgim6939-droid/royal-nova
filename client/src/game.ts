@@ -255,7 +255,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   let stepDist = 0;
   let chatterIn = 15;
   // 황금 칩 러시 (도박장 방): 칩 줍는 연출은 내 자리에서 터진다
-  const gold = new GoldRushView(world.scene, welcome.you, (t, k) => hud.toast(t, k), (pos, lv) => winFx.burst(pos, lv));
+  const gold = new GoldRushView(world.scene, welcome.you, (t, k) => hud.toast(t, k), (pos, lv) => winFx.burst(pos, lv), circuitMode);
   profile.onJackpotWin((_n, amount, you) => you && celebrate(amount, 3));
   $('help').textContent = circuitMode
     ? 'W·S 가속/브레이크 · A·D 핸들 · Shift+핸들 드리프트 · ⚡패드 부스트 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
@@ -752,7 +752,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     if (minimap) {
       const others: { x: number; z: number }[] = [];
       for (const [id, p] of players) if (id !== welcome.you) others.push(p.avatar.root.position);
-      minimap.update(dt, { x: pos.x, z: pos.z, rot: me.avatar.root.rotation.y }, others);
+      minimap.update(dt, { x: pos.x, z: pos.z, rot: me.avatar.root.rotation.y }, others, gold.spots());
     }
 
     // 가까운 테이블 안내

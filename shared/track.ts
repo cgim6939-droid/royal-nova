@@ -114,13 +114,15 @@ let hint = 0;
 export function trackNearest(x: number, z: number): { i: number; off: number; s: number; dist: number } {
   const n = TRACK.length;
   let best = hint, bd = Infinity;
-  // 지난번 근처부터 보고, 멀면 전체를 본다
+  // 지난번 근처부터 보고, 트랙 폭보다 멀면 전체를 본다 (16m 로 두면 크게 이동했을 때 옆 구간을 잘못 고를 수 있었다)
+  let edge = false;
   for (let k = -30; k <= 30; k++) {
     const i = (hint + k + n) % n;
     const d = (TRACK[i].x - x) ** 2 + (TRACK[i].z - z) ** 2;
-    if (d < bd) [bd, best] = [d, i];
+    if (d < bd) [bd, best, edge] = [d, i, Math.abs(k) === 30];
   }
-  if (bd > 16 * 16) {
+  // 가장 가까운 점이 찾는 범위 끝이면 더 먼 곳에 진짜 가까운 점이 있을 수 있다
+  if (edge || bd > (TRACK_HALF + 3) ** 2) {
     for (let i = 0; i < n; i++) {
       const d = (TRACK[i].x - x) ** 2 + (TRACK[i].z - z) ** 2;
       if (d < bd) [bd, best] = [d, i];

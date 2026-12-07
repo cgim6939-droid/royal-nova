@@ -551,3 +551,41 @@ test('황금 칩 러시: 예고 → 칩 → 줍기, 순간 이동은 못 줍는�
     mock.timers.reset();
   }
 });
+
+test('서킷 황금 칩 러시: 트랙 위에 깔리고, 빨리 달리며 지나가도 줍고, 레이스 중에는 쉰다', async () => {
+  const { GoldRush } = await import('../src/goldrush.ts');
+  const { goldTrackSpots, GOLD, GOLD_CIRCUIT } = await import('../../shared/goldrush.ts');
+  const { trackNearest, TRACK_HALF } = await import('../../shared/track.ts');
+  let r = 11;
+  const rnd = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (const [x, z] of goldTrackSpots(16, rnd)) assert.ok(trackNearest(x, z).dist < TRACK_HALF, `트랙 위 (${x}, ${z}) ${JSON.stringify(trackNearest(x, z))}`);
+
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const msgs: ServerMsg[] = [];
+    const chips = new Map<string, number>();
+    let racing = true;
+    const g = new GoldRush({
+      broadcast: (m) => msgs.push(m), sendTo: () => {}, system: () => {}, nameOf: (p) => p, onlineCount: () => 1,
+      credit: (p, n) => chips.set(p, (chips.get(p) ?? 0) + n), mode: () => 'circuit', busy: () => racing,
+    }, { firstMs: 1000, everyMs: 5000 });
+    // 레이스 중이면 건너뛴다
+    mock.timers.tick(1000);
+    assert.equal(msgs.length, 0);
+    racing = false;
+    mock.timers.tick(5000);
+    mock.timers.tick(GOLD.warnMs);
+    const live = msgs.at(-1) as Extract<ServerMsg, { t: 'gold' }>;
+    assert.equal(live.phase, 'live');
+    assert.equal(live.coins.length, GOLD_CIRCUIT.base + 1);
+    const c = live.coins[0];
+    // 시속 100km 정도(28m/s)로 칩을 가로질러 지나간다: 보낸 위치 두 개 모두 칩에서 4m 떨어져 있어도 줍는다
+    g.moved('a', c.x - 4, c.z);
+    mock.timers.tick(300);
+    g.moved('a', c.x + 4, c.z);
+    assert.equal(chips.get('a'), c.value);
+    g.dispose();
+  } finally {
+    mock.timers.reset();
+  }
+});

@@ -1,6 +1,6 @@
 // 황금 칩 러시 진행: 대기 → 예고(5초) → 칩이 깔림(40초) → 결과. 도박장 방마다 하나.
 
-import { GOLD, goldSpots, type GoldCoin } from '../../shared/goldrush.ts';
+import { GOLD, goldRules, goldSpots, goldTrackSpots, type GoldCoin, type GoldMode } from '../../shared/goldrush.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 import { rand } from './games/base.ts';
 
@@ -11,6 +11,18 @@ export interface GoldHost {
   credit(pid: string, amount: number): void;
   nameOf(pid: string): string;
   onlineCount(): number;
+  /** 도박장/서킷 (방 종류는 만든 뒤에 정해지니 그때그때 묻는다) */
+  mode?(): GoldMode;
+  /** 지금은 러시를 쉬어야 하나 (서킷 레이스 중) */
+  busy?(): boolean;
+}
+
+/** 점 (px,pz) 에서 선분 a-b 까지 거리 */
+function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az;
+  const L = dx * dx + dz * dz;
+  const t = L > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)) : 0;
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
 }
 
 const between = ([a, b]: readonly [number, number]) => a + Math.floor(rand() * (b - a + 1));
@@ -45,7 +57,7 @@ export class GoldRush {
 
   private warn() {
     // 아무도 없으면 건너뛴다
-    if (this.host.onlineCount() === 0) return this.next();
+    if (this.host.onlineCount() === 0 || this.host.busy?.()) return this.next();
     this.phase = 'warn';
     this.endsAt = Date.now() + GOLD.warnMs;
     this.host.broadcast(this.view());
@@ -53,8 +65,10 @@ export class GoldRush {
   }
 
   private start() {
-    const n = Math.min(GOLD.max, GOLD.base + this.host.onlineCount());
-    const spots = goldSpots(n, rand);
+    if (this.host.busy?.()) return this.next(); // 예고 중에 레이스가 시작됐으면 취소
+    const rules = goldRules(this.mode);
+    const n = Math.min(rules.max, rules.base + this.host.onlineCount());
+    const spots = this.mode === 'circuit' ? goldTrackSpots(n, rand) : goldSpots(n, rand);
     const bigAt = Math.floor(rand() * spots.length);
     this.coins = spots.map(([x, z], i) => ({ id: this.nextId++, x, z, big: i === bigAt, value: between(i === bigAt ? GOLD.big : GOLD.small) }));
     this.got.clear();
@@ -69,7 +83,7 @@ export class GoldRush {
     this.coins = [];
     this.phase = 'wait';
     this.host.broadcast({ t: 'gold', phase: 'end', coins: [], left: 0, board });
-    if (board.length) this.host.system(`🪙 황금 칩 러시 끝! 1등 ${board[0].name}님 (+${board[0].amount.toLocaleString()}칩)`);
+    if (board.length) this.host.system(`🪙 ${this.mode === 'circuit' ? '서킷 ' : ''}황금 칩 러시 끝! 1등 ${board[0].name}님 (+${board[0].amount.toLocaleString()}칩)`);
     this.next();
   }
 
@@ -91,8 +105,11 @@ export class GoldRush {
     this.last.set(pid, { x, z, t: now });
     if (this.phase !== 'live' || !this.coins.length) return;
     // 한 번에 너무 멀리 뛰었으면 (순간 이동) 이번엔 못 줍는다
-    if (prev && now - prev.t < 1500 && Math.hypot(x - prev.x, z - prev.z) > 4 + ((now - prev.t) / 1000) * 8) return;
-    const i = this.coins.findIndex((c) => Math.hypot(c.x - x, c.z - z) < GOLD.pickR);
+    const rules = goldRules(this.mode);
+    if (prev && now - prev.t < 1500 && Math.hypot(x - prev.x, z - prev.z) > rules.slack + ((now - prev.t) / 1000) * rules.speed) return;
+    // 빨리 달리면 보내는 위치 사이가 몇 m 씩 벌어지니, 지난 위치→지금 위치 선분에 가까운지 본다
+    const from = prev && now - prev.t < 1500 ? prev : { x, z };
+    const i = this.coins.findIndex((c) => segDist(c.x, c.z, from.x, from.z, x, z) < rules.pickR);
     if (i < 0) return;
     const [c] = this.coins.splice(i, 1);
     this.host.credit(pid, c.value);
@@ -103,6 +120,10 @@ export class GoldRush {
       this.clear();
       this.timer = setTimeout(() => this.end(), 800);
     }
+  }
+
+  private get mode(): GoldMode {
+    return this.host.mode?.() ?? 'casino';
   }
 
   leave(pid: string) {

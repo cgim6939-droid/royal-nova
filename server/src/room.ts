@@ -112,7 +112,7 @@ export class Room implements GameHost {
   }
 
   readonly race: Race;
-  /** 황금 칩 러시 (도박장 방만). 테스트·확인용으로 GOLD_FIRST_MS / GOLD_EVERY_MS 환경변수로 간격을 바꿀 수 있다 */
+  /** 황금 칩 러시 (도박장은 홀·광장, 서킷은 트랙 위). 테스트·확인용으로 GOLD_FIRST_MS / GOLD_EVERY_MS 환경변수로 간격을 바꿀 수 있다 */
   readonly gold = new GoldRush(
     {
       broadcast: (msg) => this.broadcast(msg),
@@ -120,7 +120,9 @@ export class Room implements GameHost {
       system: (text) => this.system(text),
       credit: (pid, n) => this.credit(pid, n),
       nameOf: (pid) => this.nameOf(pid),
-      onlineCount: () => (this.kind === 'casino' ? this.size : 0),
+      onlineCount: () => this.size,
+      mode: () => this.kind,
+      busy: () => this.kind === 'circuit' && this.race.view() !== null,
     },
     { firstMs: Number(process.env.GOLD_FIRST_MS) || undefined, everyMs: Number(process.env.GOLD_EVERY_MS) || undefined },
   );
@@ -254,7 +256,7 @@ export class Room implements GameHost {
     });
     this.broadcast({ t: 'playerJoined', player: this.info(member) }, member.id);
     if (this.race.view()) this.send(member, { t: 'race', race: this.race.view() });
-    if (this.kind === 'casino') this.gold.sendState(member.id);
+    this.gold.sendState(member.id);
     this.system(`${nickname}님이 들어왔어요`);
     return member;
   }
@@ -296,7 +298,7 @@ export class Room implements GameHost {
         m.rotY = msg.rotY;
         m.drive = !!msg.drive;
         this.broadcast({ t: 'moved', id, x: m.x, z: m.z, rotY: m.rotY, moving: !!msg.moving, drive: m.drive }, id);
-        if (this.kind === 'casino') this.gold.moved(id, m.x, m.z);
+        this.gold.moved(id, m.x, m.z);
         return;
       }
       case 'chat': {

@@ -27,6 +27,8 @@ export class GoldRushView {
     private me: string,
     private toast: (text: string, kind?: 'big' | 'bad') => void,
     private burst: (pos: THREE.Vector3, level: 0 | 1 | 2) => void,
+    /** 서킷 방: 칩이 트랙 위에 깔리고 차로 줍는다 (칩을 크게, 안내 문구도 다르게) */
+    private circuit = false,
   ) {
     const beam = (c: string) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.mats = {
@@ -94,6 +96,7 @@ export class GoldRushView {
       const m = this.mats[c.big ? 'big' : 'small'];
       const group = new THREE.Group();
       group.position.set(c.x, 0, c.z);
+      if (this.circuit) group.scale.setScalar(1.6);
       const disc = new THREE.Mesh(c.big ? this.bigGeo : this.discGeo, m.disc);
       disc.rotation.x = Math.PI / 2;
       disc.position.y = 0.6;
@@ -114,6 +117,11 @@ export class GoldRushView {
   }
 
   /** 매 프레임: 칩 돌리기, 배너 시간, 가장 가까운 칩 쪽 화살표 */
+  /** 미니맵에 그릴 남은 칩 자리 */
+  spots(): { x: number; z: number; big: boolean }[] {
+    return [...this.pieces.values()].map((p) => p.coin);
+  }
+
   update(dt: number, myPos: THREE.Vector3, camera: THREE.Camera) {
     for (const p of this.pieces.values()) {
       p.t += dt;
@@ -127,7 +135,7 @@ export class GoldRushView {
     const warn = this.phase === 'warn';
     this.countdown.classList.toggle('hidden', !warn);
     if (warn) {
-      const txt = `<small>🪙 황금 칩 러시</small><b>${sec}</b><span>곧 칩이 쏟아져요!</span>`;
+      const txt = `<small>🪙 ${this.circuit ? '서킷 ' : ''}황금 칩 러시</small><b>${sec}</b><span>${this.circuit ? '트랙 위에 칩이 쏟아져요! 차로 지나가며 주워요' : '곧 칩이 쏟아져요!'}</span>`;
       if (this.countdown.innerHTML !== txt) {
         this.countdown.innerHTML = txt;
         sfx.tick();

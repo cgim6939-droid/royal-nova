@@ -1,4 +1,4 @@
-// 노바 서킷 미니맵: 트랙 모양 위에 내 위치(금색 화살표)와 다른 사람(흰 점), 출발선(체크).
+// 노바 서킷 미니맵: 트랙 모양 위에 내 위치(금색 화살표)와 다른 사람(흰 점), 출발선, 황금 칩 러시 칩(금색 점).
 // 트랙 그림은 한 번만 그려 두고, 점만 초당 10번 다시 그린다 (렉 없게).
 
 import { TRACK, TRACK_BOUNDS, TRACK_HALF } from '../../../shared/track.ts';
@@ -67,7 +67,7 @@ export class Minimap {
   }
 
   /** me: 내 위치와 방향(rotY), others: 다른 사람 위치 */
-  update(dt: number, me: { x: number; z: number; rot: number }, others: { x: number; z: number; racing?: boolean }[]) {
+  update(dt: number, me: { x: number; z: number; rot: number }, others: { x: number; z: number; racing?: boolean }[], coins: { x: number; z: number; big: boolean }[] = []) {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = 0.1;
@@ -78,6 +78,13 @@ export class Minimap {
     g.clearRect(0, 0, w, h);
     g.drawImage(this.base, 0, 0);
     g.restore();
+    // 황금 칩 러시 칩: 금색 점 (대왕 칩은 크게)
+    for (const c of coins) {
+      g.beginPath();
+      g.arc(this.px(c.x), this.pz(c.z), c.big ? 3.6 : 2.4, 0, Math.PI * 2);
+      g.fillStyle = c.big ? '#ff9a3c' : '#ffd257';
+      g.fill();
+    }
     for (const o of others) {
       g.beginPath();
       g.arc(this.px(o.x), this.pz(o.z), 3, 0, Math.PI * 2);
