@@ -35,6 +35,7 @@ import { JackpotTicker } from './ui/jackpot.ts';
 import { Ghost } from './scene/ghost.ts';
 import { GoldRushView } from './scene/goldRush.ts';
 import { FeverView } from './scene/fever.ts';
+import { LottoUi } from './ui/lotto.ts';
 import { Ambience } from './ui/ambience.ts';
 import { preloadCars } from './scene/carGlb.ts';
 import { TRACK_HALF, trackNearest } from '../../shared/track.ts';
@@ -261,6 +262,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // 황금 칩 러시 (도박장 방): 칩 줍는 연출은 내 자리에서 터진다
   const gold = new GoldRushView(world.scene, welcome.you, (t, k) => hud.toast(t, k), (pos, lv) => winFx.burst(pos, lv), circuitMode);
   const fever = new FeverView(world.scene, (t, k) => hud.toast(t, k));
+  const lotto = new LottoUi(net, (t, k) => hud.toast(t, k));
   profile.onJackpotWin((_n, amount, you) => you && celebrate(amount, 3));
   $('help').textContent = circuitMode
     ? 'W·S 가속/브레이크 · A·D 핸들 · Shift+핸들 드리프트 · ⚡패드 부스트 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
@@ -421,7 +423,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   // ───────── 서버 메시지 ─────────
   const handle = (msg: ServerMsg) => {
     if (duel.handle(msg)) return;
-    if (gold.handle(msg) || fever.handle(msg)) return;
+    if (gold.handle(msg) || fever.handle(msg) || lotto.handle(msg)) return;
     switch (msg.t) {
       case 'race':
         race.stamp();
@@ -820,6 +822,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     }
     gold.update(dt, me.avatar.root.position, rig.camera);
     fever.update(dt);
+    lotto.update();
     if (police) {
       const it = race.itId;
       police.update(dt, it ? players.get(it)?.avatar.root ?? null : null, 1.9);

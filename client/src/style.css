@@ -1490,3 +1490,31 @@ body:has(.fever-banner:not(.hidden)) .jackpot-ticker { display: none; }
 .race-panel li.it { background: rgba(220, 40, 60, .25); animation: it-blink 0.9s steps(2) infinite; }
 @keyframes it-blink { 50% { background: rgba(40, 90, 230, .28); } }
 .race-modes button b { font-size: 14px; white-space: nowrap; }
+
+/* ───────── 🎟️ 행운 추첨 ───────── */
+.lotto-card { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: 12px; color: #fff;
+  background: linear-gradient(160deg, rgba(90, 30, 120, .55), rgba(30, 10, 50, .55)); border: 1px solid rgba(220, 150, 255, .55);
+  box-shadow: 0 0 14px rgba(190, 100, 255, .3); animation: lottoglow 1.6s ease-in-out infinite; }
+.lotto-card .lt-head { display: flex; justify-content: space-between; font-weight: 800; color: #f0d4ff; }
+.lotto-card .lt-head span { font-variant-numeric: tabular-nums; color: #fff; }
+.lotto-card .lt-head span.hurry { color: #ff6b6b; animation: goldhurry .5s steps(2) infinite; }
+.lotto-card .lt-prize { margin: 3px 0 1px; }
+.lotto-card .lt-prize b { font: 900 18px/1.1 Georgia, serif; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+.lotto-card .lt-info { color: rgba(255, 255, 255, .7); font-size: 11px; }
+.lotto-card button { width: 100%; margin-top: 6px; white-space: nowrap; }
+@keyframes lottoglow { 50% { box-shadow: 0 0 22px rgba(190, 100, 255, .6); } }
+.lotto-draw { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%); z-index: 45; text-align: center; min-width: 260px;
+  padding: 16px 30px 14px; border-radius: 22px; color: #fff; background: radial-gradient(ellipse at center, rgba(60, 16, 90, .94), rgba(18, 4, 30, .9));
+  border: 1px solid rgba(220, 150, 255, .7); box-shadow: 0 0 44px rgba(190, 100, 255, .55); transition: opacity .5s; }
+.lotto-draw small { display: block; font-size: 13px; letter-spacing: .25em; font-weight: 900; color: #e7b8ff; }
+.lotto-draw b { display: block; margin: 6px 0; font: 900 34px/1.2 Georgia, serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80vw; }
+.lotto-draw span { display: block; font-weight: 800; font-size: 14px; color: #f0d4ff; }
+.lotto-draw span em { font-style: normal; color: var(--gold-hi); }
+.lotto-draw.done b { color: var(--gold-hi); text-shadow: 0 0 22px rgba(255, 200, 60, .9); animation: goldtick .8s ease-out; }
+.lotto-draw.out { opacity: 0; }
+@media (max-width: 760px), (pointer: coarse) {
+  .lotto-card { padding: 6px 8px; font-size: 11px; }
+  .lotto-card .lt-prize b { font-size: 15px; }
+  .lotto-draw { min-width: 200px; padding: 12px 20px 10px; }
+  .lotto-draw b { font-size: 26px; }
+}

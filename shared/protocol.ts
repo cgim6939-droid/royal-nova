@@ -1,5 +1,6 @@
 // 클라이언트 ↔ 서버 메시지 형식 (JSON over WebSocket)
 import type { GoldCoin } from './goldrush.ts';
+import type { LottoView } from './lotto.ts';
 
 import type { DiceFrame } from './dice';
 import type { ProgressEvent, ProgressInfo } from './progress.ts';
@@ -186,6 +187,8 @@ export type ClientMsg =
   | { t: 'chat'; text: string }
   | { t: 'gift'; to: string; amount: number }
   | { t: 'refill' }
+  /** 🎟️ 행운 추첨권 한 장 사기 */
+  | { t: 'lotto:buy' }
   | { t: 'react'; emoji: string }
   | { t: 'duel:ask'; to: string; amount: number }
   | { t: 'duel:answer'; id: string; accept: boolean }
@@ -238,6 +241,10 @@ export type ServerMsg =
   | { t: 'fever'; game: GameId | null; left: number }
   /** 피버 테이블에서 따서 받은 보너스 (본인에게만) */
   | { t: 'fever:bonus'; game: GameId; amount: number }
+  /** 🎟️ 행운 추첨 상태 (사람마다 내 장수가 달라서 한 사람씩 보낸다) */
+  | { t: 'lotto'; v: LottoView }
+  /** 뽑기 연출: names 를 돌리다가 ms 뒤에 winner 에서 멈춘다 */
+  | { t: 'lotto:draw'; names: string[]; winner: string; amount: number; you: boolean; ms: number }
   | { t: 'race:grid'; x: number; z: number; rotY: number }
   | { t: 'race:result'; results: RaceResult[]; fee: number }
   /** 내 배팅 결과 (돌려받으면 refund) */

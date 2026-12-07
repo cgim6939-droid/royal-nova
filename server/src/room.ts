@@ -10,6 +10,7 @@ import type { RoomKind } from '../../shared/protocol.ts';
 import { Race } from './race.ts';
 import { GoldRush } from './goldrush.ts';
 import { Fever } from './fever.ts';
+import { Lotto } from './lotto.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -144,6 +145,19 @@ export class Room implements GameHost {
     },
     { firstMs: Number(process.env.FEVER_FIRST_MS) || undefined, everyMs: Number(process.env.FEVER_EVERY_MS) || undefined },
   );
+  /** 🎟️ 행운 추첨 (도박장만). LOTTO_FIRST_MS / LOTTO_EVERY_MS 로 간격을 바꿀 수 있다 */
+  readonly lotto = new Lotto(
+    {
+      sendTo: (pid, msg) => this.sendTo(pid, msg),
+      onlineIds: () => this.onlineIds(),
+      system: (text) => this.system(text),
+      spend: (pid, n) => this.spend(pid, n),
+      credit: (pid, n) => this.credit(pid, n),
+      nameOf: (pid) => this.nameOf(pid),
+      enabled: () => this.kind === 'casino',
+    },
+    { firstMs: Number(process.env.LOTTO_FIRST_MS) || undefined, everyMs: Number(process.env.LOTTO_EVERY_MS) || undefined },
+  );
   /** 슬롯 잭팟 추첨 (server.ts 가 판돈을 관리한다) */
   onJackpot: (accountId: number, nickname: string, bet: number) => number = () => 0;
   kind: RoomKind = 'casino';
@@ -277,6 +291,7 @@ export class Room implements GameHost {
     if (this.race.view()) this.send(member, { t: 'race', race: this.race.view() });
     this.gold.sendState(member.id);
     this.fever.sendState(member.id);
+    this.lotto.sendState(member.id);
     this.system(`${nickname}님이 들어왔어요`);
     return member;
   }
@@ -386,6 +401,9 @@ export class Room implements GameHost {
         this.system(`🎁 ${m.nickname}님이 ${to.nickname}님에게 ${got.toLocaleString()}칩을 선물했어요`);
         return;
       }
+      case 'lotto:buy':
+        fail(this.lotto.buy(id));
+        return;
       case 'refill': {
         if (m.chips >= 10) return fail('칩이 10개 미만일 때만 리필할 수 있어요') || undefined;
         const wait = (lastRefill.get(m.accountId) ?? 0) + REFILL_COOLDOWN_MS - Date.now();
@@ -587,13 +605,14 @@ export class Room implements GameHost {
 
   /** 아무도 없고 진행 중인 게임도 없으면 닫아도 된다 */
   canClose(): boolean {
-    return this.size === 0 && !this.sicbo.busy() && ![...this.games.values()].some((g) => g.busy());
+    return this.size === 0 && !this.lotto.busy() && !this.sicbo.busy() && ![...this.games.values()].some((g) => g.busy());
   }
 
   dispose() {
     this.race.dispose();
     this.gold.dispose();
     this.fever.dispose();
+    this.lotto.dispose();
     this.sicbo.dispose();
     for (const g of this.games.values()) g.dispose();
   }
