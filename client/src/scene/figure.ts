@@ -233,9 +233,10 @@ export class Figure {
     const white = this.mat('#f4f2ec', { rough: 0.75 });
     const black = this.mat('#0c0c0f', { rough: 0.3, coat: 0.6 });
 
-    const shoulderX = f ? 0.185 : 0.225;
-    const chestR = f ? 0.165 : 0.198;
-    const waistR = f ? 0.118 : 0.142;
+    // 남: 어깨 넓고 허리 좁은 역삼각형, 여: 어깨 좁고 허리 잘록
+    const shoulderX = f ? 0.185 : 0.236;
+    const chestR = f ? 0.165 : 0.208;
+    const waistR = f ? 0.116 : 0.134;
     const hipX = f ? 0.094 : 0.096;
     this.root.scale.setScalar(f ? 0.95 : 1);
 
@@ -531,6 +532,7 @@ export class Figure {
   private face(head: THREE.Group, a: Appearance, skin: THREE.Material, hairHex: string, f: boolean) {
     const sclera = this.mat('#f3efe8', { rough: 0.35 });
     const iris = this.mat('#1a120d', { rough: 0.15, coat: 1 });
+    const catchlight = this.mat('#ffffff', { rough: 0.2, emissive: '#ffffff', ei: 0.6 });
     const brow = this.mat(shade(hairHex, 0.85), { rough: 0.8 });
     const z = -0.103;
     for (const s of [-1, 1]) {
@@ -538,12 +540,15 @@ export class Figure {
       eye.scale.set(1.35, f ? 0.95 : 0.8, 0.45);
       const ir = this.mesh(sphere(0.0105, 12, 10), iris, head, s * 0.038, 0.132, z - 0.006);
       ir.scale.set(1, 1, 0.5);
+      // 눈동자 반사광: 눈이 살아 보이게
+      this.mesh(sphere(0.0032, 8, 6), catchlight, head, s * 0.038 + 0.004, 0.136, z - 0.0115);
       if (f) {
         const lash = this.mesh(box(0.034, 0.005, 0.006), iris, head, s * 0.04, 0.147, z - 0.004);
         lash.rotation.z = s * -0.2;
       }
-      const br = this.mesh(box(0.042, f ? 0.007 : 0.011, 0.012), brow, head, s * 0.041, 0.163, z + 0.003);
-      br.rotation.z = s * (f ? -0.16 : -0.08);
+      const br = this.mesh(box(0.044, f ? 0.007 : 0.012, 0.012), brow, head, s * 0.041, f ? 0.163 : 0.158, z + 0.003);
+      // 남자는 눈썹 안쪽을 살짝 내려 날카로운 인상
+      br.rotation.z = s * (f ? -0.16 : 0.1);
     }
     // 코: 콧대 + 코끝
     const bridge = this.mesh(box(0.014, 0.04, 0.016), skin, head, 0, 0.115, -0.11);
@@ -557,6 +562,10 @@ export class Figure {
       // 각진 턱선
       const chin = this.mesh(sphere(0.03, 12, 10), skin, head, 0, 0.035, -0.07);
       chin.scale.set(1.3, 0.7, 0.9);
+      for (const s of [-1, 1]) {
+        const jawLine = this.mesh(sphere(0.03, 12, 10), skin, head, s * 0.06, 0.05, -0.035);
+        jawLine.scale.set(0.8, 0.75, 1.2);
+      }
     }
   }
 
@@ -576,11 +585,16 @@ export class Figure {
         // 옆은 짧고 위는 볼륨 (투블럭)
         cap(0.12, Math.PI * 0.5, 0.36, 0.95, 1.1, 1.03);
         if (covered) break;
-        const top = this.mesh(sphere(0.1, 20, 14), hair, head, 0, 0.215, -0.005);
-        top.scale.set(1.0, 0.5, 1.15);
-        const fringe = this.mesh(sphere(0.06, 16, 12), hair, head, 0.025, 0.22, -0.085);
-        fringe.scale.set(1.5, 0.55, 0.75);
-        fringe.rotation.z = -0.3;
+        const top = this.mesh(sphere(0.1, 20, 14), hair, head, 0, 0.222, -0.005);
+        top.scale.set(1.0, 0.55, 1.15);
+        // 위로 세운 결 (앞쪽이 높게 쓸어 올린 투블럭)
+        const tuft = geo('hairTuft', () => new THREE.ConeGeometry(0.03, 0.09, 7));
+        for (let i = 0; i < 7; i++) {
+          const x = (i % 3 - 1) * 0.04, zz = -0.075 + Math.floor(i / 3) * 0.06;
+          const t = this.mesh(tuft, hair, head, x, 0.262 - Math.floor(i / 3) * 0.012, zz);
+          t.rotation.set(-0.55 + Math.floor(i / 3) * 0.25, 0, -x * 4);
+          t.scale.set(1.2, 1, 0.8);
+        }
         break;
       }
       case 'slick': {
@@ -588,8 +602,10 @@ export class Figure {
         if (covered) break;
         const back = this.mesh(sphere(0.085, 16, 12), hair, head, 0, 0.205, 0.05);
         back.scale.set(1.3, 0.85, 1.1);
-        const quiff = this.mesh(sphere(0.06, 16, 12), hair, head, 0, 0.235, -0.07);
-        quiff.scale.set(1.5, 0.6, 1);
+        // 앞을 높게 세운 포마드
+        const quiff = this.mesh(sphere(0.06, 16, 12), hair, head, 0, 0.25, -0.065);
+        quiff.scale.set(1.55, 0.8, 1.05);
+        quiff.rotation.x = -0.35;
         break;
       }
       case 'curly': {
@@ -1037,6 +1053,23 @@ export class Figure {
     this.set('hips', 0, sin * 0.14 * a, cos * 0.045 * a + idleSway);
     this.set('spine', -0.03 * a - run * 0.16 + breathe * 0.5, -sin * 0.22 * a, -cos * 0.03 * a - idleSway * 0.6);
     this.set('neck', 0.02 * a + run * 0.1);
+
+    // 서 있을 때 자세: 다리를 어깨너비로, 한쪽 무릎을 살짝 풀고(짝다리), 가슴을 펴고 턱을 든다
+    const still = 1 - a;
+    if (still > 0.01 && !this.phoneOn) {
+      const w = Math.sin(this.time * 0.8) * 0.5 + 0.5; // 체중이 천천히 좌우로 옮겨 간다
+      const lh = this.target.get('lHip')!, rh = this.target.get('rHip')!;
+      lh.z -= 0.055 * still;
+      rh.z += 0.055 * still;
+      this.target.get('lKnee')!.x -= 0.1 * w * still;
+      this.target.get('rKnee')!.x -= 0.1 * (1 - w) * still;
+      this.target.get('lShoulder')!.z -= 0.06 * still;
+      this.target.get('rShoulder')!.z += 0.06 * still;
+      this.target.get('lElbow')!.x += 0.1 * still;
+      this.target.get('rElbow')!.x += 0.1 * still;
+      this.target.get('spine')!.x += 0.04 * still;
+      this.target.get('neck')!.x -= 0.03 * still;
+    }
 
     // 가만히 있을 때 가끔 주변을 둘러본다
     this.gaze.next -= dt;

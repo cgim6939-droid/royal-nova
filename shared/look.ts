@@ -21,7 +21,7 @@ export const HAIR_STYLES: { id: HairStyle; name: string }[] = [
   { id: 'curly', name: '곱슬' },
 ];
 
-export const SKIN_TONES = ['#f6d7c3', '#eec1a0', '#d9a37c', '#b97f57', '#8d5a3b', '#5e3a26'];
+export const SKIN_TONES = ['#f0cdb4', '#eec1a0', '#d9a37c', '#b97f57', '#8d5a3b', '#5e3a26'];
 export const HAIR_COLORS = ['#1b1b1d', '#3b2a20', '#6b4426', '#b07a3c', '#e3c27a', '#c0c4cc', '#a8323a', '#3f63b8'];
 export const CLOTH_COLORS = ['#f4f1ea', '#1d1d22', '#2c3e66', '#7a1f2b', '#2f6b4f', '#c98b2e', '#6b4c9a', '#d65a7a', '#8a8f98', '#3a7fbf'];
 
