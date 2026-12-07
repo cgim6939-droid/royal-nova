@@ -3,7 +3,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, type RaceHost } from '../src/race.ts';
-import { CARS, betOdds, DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_JOIN_MS, RENTAL, minLapMs, racePrizes } from '../../shared/cars.ts';
+import { CARS, betOdds, TAG_BATTLE_MS, TAG_IMMUNE_MS, TAG_START_MS, DRIFT_BATTLE_MS, DRIFT_MAX_PPS, RACE_COUNTDOWN_MS, RACE_JOIN_MS, RENTAL, minLapMs, racePrizes } from '../../shared/cars.ts';
 import type { ServerMsg } from '../../shared/protocol.ts';
 
 function setup() {
@@ -238,6 +238,73 @@ test('구경꾼 배팅: 혼자 걸어 맞히면 본전 (수수료는 틀린 돈�
     mock.timers.tick(DRIFT_BATTLE_MS);
     assert.equal(chips.c, 1000);
   } finally {
+    mock.timers.reset();
+  }
+});
+
+test('술래잡기: 처음엔 못 잡고, 닿으면 술래가 넘어가고, 바로 되받기 금지, 술래 시간 짧은 순 상금', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const rnd = Math.random;
+  Math.random = () => 0; // 첫 술래 = 처음 참가자 a
+  try {
+    const { race, prizes } = setup();
+    assert.equal(race.open('a', 100, 'tag'), null);
+    race.join('b');
+    race.join('c');
+    mock.timers.tick(RACE_JOIN_MS + 10);
+    mock.timers.tick(RACE_COUNTDOWN_MS + 10);
+    const v = race.view()!;
+    assert.equal(v.mode, 'tag');
+    assert.equal(v.it, 'a');
+    // 출발 직후에는 닿아도 안 넘어간다
+    race.moved('a', 100, 0);
+    race.moved('b', 101, 0);
+    race.moved('c', 150, 0);
+    assert.equal(race.view()!.it, 'a');
+    // 10초 뒤 b 와 닿는다 → b 가 술래 (a 는 술래 10초)
+    mock.timers.tick(10_000);
+    race.moved('a', 100, 0);
+    race.moved('b', 102, 0);
+    assert.equal(race.view()!.it, 'b');
+    // 바로 되받기는 안 된다
+    mock.timers.tick(TAG_IMMUNE_MS - 500);
+    race.moved('b', 101, 0);
+    assert.equal(race.view()!.it, 'b');
+    // 순간 이동해서 c 에게 닿기 → 무시
+    mock.timers.tick(1000);
+    race.moved('b', 150, 1);
+    assert.equal(race.view()!.it, 'b');
+    // 끝까지 b 가 술래 → b 가 꼴찌, 술래를 안 한 c 가 1등
+    mock.timers.tick(TAG_BATTLE_MS);
+    assert.equal(race.view(), null);
+    assert.deepEqual(prizes.sort(), [['a', 86, 100, 2], ['b', 0, 100, 3], ['c', 199, 100, 1]]);
+    assert.ok(TAG_START_MS < 10_000);
+  } finally {
+    Math.random = rnd;
+    mock.timers.reset();
+  }
+});
+
+test('술래잡기: 술래가 나가면 다른 사람이 술래, 한 명만 남으면 끝', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const rnd = Math.random;
+  Math.random = () => 0;
+  try {
+    const { race, prizes } = setup();
+    race.open('a', 0, 'tag');
+    race.join('b');
+    race.join('c');
+    mock.timers.tick(RACE_JOIN_MS + 10);
+    mock.timers.tick(RACE_COUNTDOWN_MS + 10);
+    race.leave('a');
+    assert.equal(race.view()!.it, 'b');
+    race.leave('c');
+    mock.timers.tick(600);
+    assert.equal(race.view(), null);
+    assert.deepEqual(prizes.map((p) => p[0]).sort(), ['a', 'b', 'c']);
+    assert.equal(prizes.find((p) => p[0] === 'b')![3], 1);
+  } finally {
+    Math.random = rnd;
     mock.timers.reset();
   }
 });

@@ -11,6 +11,7 @@ import type { ClientMsg, PlayerInfo, ServerMsg } from '../../shared/protocol.ts'
 import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
 import { Minimap } from './ui/minimap.ts';
+import { PoliceLight } from './scene/policeLight.ts';
 import { AutoQuality, loadPref, savePref, type QualityLevel, type QualityPref } from './scene/quality.ts';
 import { ClientPhysics } from './scene/physics.ts';
 import { CameraRig } from './scene/camera.ts';
@@ -250,6 +251,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   if (!circuitMode) new JackpotTicker();
   // 서킷 방: 맵이 커서 위치를 알 수 있게 미니맵
   const minimap = circuitMode ? new Minimap(isMobile) : null;
+  // 술래잡기: 술래 차 위 경광등
+  const police = circuitMode ? new PoliceLight(world.scene) : null;
   // 배경 소리·엔진음·발소리
   const amb = new Ambience(circuitMode ? 'circuit' : 'casino');
   let stepDist = 0;
@@ -694,7 +697,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         if (lap.start && lap.w && lap.e) {
           net.send({ t: 'lap', ms: Math.round(t - lap.start) });
           if (!race.racing && ghost.lapDone(Math.round(t - lap.start))) hud.toast(`👻 새 고스트 기록! ${((t - lap.start) / 1000).toFixed(2)}초 · 다음 바퀴부터 이 기록과 달려요`, 'big');
-          if (race.racing && !race.driftBattle) {
+          if (race.racing && race.view?.mode === 'race') {
             raceLap++;
             if (raceLap < RACE_LAPS) net.send({ t: 'race:lap', lap: raceLap });
             else net.send({ t: 'race:finish', ms: Math.round(t - race.goAt) });
@@ -708,7 +711,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
       ghost.update(performance.now(), pos.x, pos.z, facing);
       const kmh = Math.round(Math.abs(carSpeed) * 3.6);
-      const cur = race.driftBattle ? `배틀 ${Math.ceil(race.leftMs / 1000)}초 · 내 점수 ${race.myScore.toLocaleString()}` : race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
+      const cur = race.tagBattle ? (race.itId === welcome.you ? `🚓 내가 술래! 부딪혀서 넘기세요 · ${Math.ceil(race.leftMs / 1000)}초` : `🏃 도망가요! · ${Math.ceil(race.leftMs / 1000)}초`) : race.driftBattle ? `배틀 ${Math.ceil(race.leftMs / 1000)}초 · 내 점수 ${race.myScore.toLocaleString()}` : race.racing ? `레이스 ${((performance.now() - race.goAt) / 1000).toFixed(1)}초` : lap.start ? ((performance.now() - lap.start) / 1000).toFixed(1) + '초' : '출발선을 지나면 시작';
       const gh = ghost.target && lap.start && !race.racing ? `<div class="ghost-line">👻 고스트 ${(ghost.target / 1000).toFixed(2)}초</div>` : '';
       // 지금 이어 가면 받을 배율 (콤보 시간이 남아 있으면 +1)
       const nextX = tnow < comboUntil ? Math.min(DRIFT_COMBO_MAX, combo + 1) : 1;
@@ -750,8 +753,8 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
 
     for (const [id, p] of players) if (id !== welcome.you) p.avatar.follow(dt);
     if (minimap) {
-      const others: { x: number; z: number }[] = [];
-      for (const [id, p] of players) if (id !== welcome.you) others.push(p.avatar.root.position);
+      const others: { x: number; z: number; racing?: boolean }[] = [];
+      for (const [id, p] of players) if (id !== welcome.you) others.push({ x: p.avatar.root.position.x, z: p.avatar.root.position.z, racing: race.itId === id });
       minimap.update(dt, { x: pos.x, z: pos.z, rot: me.avatar.root.rotation.y }, others, gold.spots());
     }
 
@@ -814,6 +817,10 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       }
     }
     gold.update(dt, me.avatar.root.position, rig.camera);
+    if (police) {
+      const it = race.itId;
+      police.update(dt, it ? players.get(it)?.avatar.root ?? null : null, 1.9);
+    }
 
     // 먼 테이블 간판은 흐리게, 살롱 칸막이 너머 간판은 숨긴다 (아치 근처에서는 보이게)
     const camZ = rig.camera.position.z;

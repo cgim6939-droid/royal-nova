@@ -1472,3 +1472,10 @@ body:has(.gold-banner:not(.hidden)) .jackpot-ticker { display: none; }
   .login-card h1 { font-size: 22px; }
   .login-card .sub { display: none; }
 }
+
+/* 술래잡기: 대결 모드 세 개는 한 줄에 3칸 (좁으면 위아래로), 순위판의 술래 줄은 빨강·파랑 깜빡임 */
+.race-modes { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 560px) { .race-modes { grid-template-columns: 1fr; } }
+.race-panel li.it { background: rgba(220, 40, 60, .25); animation: it-blink 0.9s steps(2) infinite; }
+@keyframes it-blink { 50% { background: rgba(40, 90, 230, .28); } }
+.race-modes button b { font-size: 14px; white-space: nowrap; }

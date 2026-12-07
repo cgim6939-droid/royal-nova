@@ -123,7 +123,24 @@ export const DRIFT_COMBO_MAX = 5;
 /** 초당 이보다 많이 벌 수는 없다 (최고 속도·최대 미끄러짐·최대 콤보 기준 넉넉하게) */
 export const DRIFT_MAX_PPS = 1_500;
 
-export type RaceMode = 'race' | 'drift';
+/** 술래잡기: 90초 동안 술래 차가 다른 차에 닿으면 술래가 넘어간다. 술래였던 시간이 짧은 순서로 등수 */
+export const TAG_BATTLE_MS = 90_000;
+/** 두 차 가운데가 이만큼 가까우면 닿은 것 */
+export const TAG_HIT_R = 3.4;
+/** 술래가 넘어간 뒤 이 시간 동안은 다시 못 넘긴다 (바로 되받기 금지) */
+export const TAG_IMMUNE_MS = 2_500;
+/** 출발 뒤 이 시간 동안은 술래가 못 잡는다 (도망갈 시간) */
+export const TAG_START_MS = 4_000;
+/** 초당 이보다 멀리 움직이면 순간 이동으로 보고 무시 */
+export const TAG_MAX_SPEED = 60;
+
+export type RaceMode = 'race' | 'drift' | 'tag';
+export const RACE_MODES: Record<RaceMode, { icon: string; name: string }> = {
+  race: { icon: '🏁', name: '레이스' },
+  drift: { icon: '💨', name: '드리프트 배틀' },
+  tag: { icon: '🚓', name: '술래잡기' },
+};
+/** score: 드리프트는 점수, 술래잡기는 술래였던 시간(ms) */
 export interface RaceRacer { id: string; name: string; lap: number; ms?: number; place?: number; score?: number }
 export interface RaceView {
   mode: RaceMode;
@@ -136,8 +153,12 @@ export interface RaceView {
   /** lobby: 모집 끝까지, countdown: 출발까지, racing: 시간 제한까지 (ms) */
   left: number;
   racers: RaceRacer[];
+  /** 술래잡기: 지금 술래와 술래가 된 뒤 지난 시간(ms), 잡기 금지가 풀릴 때까지(ms) */
+  it?: string;
+  itFor?: number;
+  safe?: number;
 }
-export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number; score?: number }
+export interface RaceResult { name: string; id: string; place: number; ms: number; prize: number; score?: number; /** 술래잡기: 술래였던 시간 */ it?: number }
 
 /** 부스트 패드: 트랙 한가운데 화살표. 밟으면 BOOST_MS 동안 최고 속도 ×BOOST_X */
 export const BOOST_PADS: { x: number; z: number; rot: number }[] = [30, 315, 610].map((s) => {

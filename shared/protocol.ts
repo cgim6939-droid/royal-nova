@@ -171,7 +171,7 @@ export type ClientMsg =
   | { t: 'room:leave' }
   | { t: 'move'; x: number; z: number; rotY: number; moving: boolean; drive?: boolean }
   | { t: 'lap'; ms: number }
-  | { t: 'race:open'; fee: number; mode?: 'race' | 'drift' }
+  | { t: 'race:open'; fee: number; mode?: 'race' | 'drift' | 'tag' }
   | { t: 'race:stats' }
   | { t: 'car:paint'; car: string; paint: number }
   | { t: 'race:join' }

@@ -67,6 +67,7 @@ export class Minimap {
   }
 
   /** me: 내 위치와 방향(rotY), others: 다른 사람 위치 */
+  /** others.racing: 술래잡기 술래 (빨간 점) */
   update(dt: number, me: { x: number; z: number; rot: number }, others: { x: number; z: number; racing?: boolean }[], coins: { x: number; z: number; big: boolean }[] = []) {
     this.wait -= dt;
     if (this.wait > 0) return;
@@ -88,7 +89,7 @@ export class Minimap {
     for (const o of others) {
       g.beginPath();
       g.arc(this.px(o.x), this.pz(o.z), 3, 0, Math.PI * 2);
-      g.fillStyle = o.racing ? '#47d7ff' : '#f2f2f2';
+      g.fillStyle = o.racing ? '#ff3b4a' : '#f2f2f2'; // 술래잡기 술래는 빨강
       g.fill();
     }
     // 내 화살표: rotY=0 이면 -z(화면 위)를 본다

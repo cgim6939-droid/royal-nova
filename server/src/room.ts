@@ -299,6 +299,7 @@ export class Room implements GameHost {
         m.drive = !!msg.drive;
         this.broadcast({ t: 'moved', id, x: m.x, z: m.z, rotY: m.rotY, moving: !!msg.moving, drive: m.drive }, id);
         this.gold.moved(id, m.x, m.z);
+        if (this.kind === 'circuit') this.race.moved(id, m.x, m.z);
         return;
       }
       case 'chat': {
@@ -317,7 +318,7 @@ export class Room implements GameHost {
       }
       case 'race:open':
         if (this.kind !== 'circuit') return void fail('레이스는 메뉴의 노바 서킷에서 열 수 있어요');
-        fail(this.race.open(id, Number(msg.fee), msg.mode === 'drift' ? 'drift' : 'race'));
+        fail(this.race.open(id, Number(msg.fee), msg.mode === 'drift' || msg.mode === 'tag' ? msg.mode : 'race'));
         return;
       case 'race:join':
         fail(this.race.join(id));
