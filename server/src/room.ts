@@ -12,6 +12,7 @@ import { GoldRush } from './goldrush.ts';
 import { Fever } from './fever.ts';
 import { Lotto } from './lotto.ts';
 import { Bar } from './bar.ts';
+import { CHIP_TABLES } from '../../shared/tableChips.ts';
 import type { Look } from '../../shared/look.ts';
 import { REFILL_CHIPS, REFILL_COOLDOWN_MS, type ClientMsg, type PlayerInfo, type RoomSummary, type ServerMsg } from '../../shared/protocol.ts';
 import type { AccountStore } from './db.ts';
@@ -186,6 +187,9 @@ export class Room implements GameHost {
 
   /** 게임마다 따로 주는 창구: 칩을 걸고 받을 때 어느 게임인지 기록한다 */
   private hostFor(game: GameId): GameHost {
+    // 테이블 위 칩 연출 (방 모두에게: 누가 얼마를 걸고 받았는지)
+    const chips = CHIP_TABLES.includes(game);
+    const showChips = (pid: string, amount: number, win: boolean) => chips && this.broadcast({ t: 'tchip', id: pid, game, amount, win });
     const activity = (pid: string, kind: 'bet' | 'win', amount: number) => {
       const m = this.members.get(pid);
       if (m) this.onActivity(m.accountId, kind, game, amount);
@@ -210,6 +214,7 @@ export class Room implements GameHost {
         if (ok) {
           activity(pid, 'bet', amount);
           this.bar.bet(pid, amount);
+          showChips(pid, amount, false);
         }
         return ok;
       },
@@ -218,8 +223,12 @@ export class Room implements GameHost {
         this.credit(pid, amount);
         activity(pid, 'win', amount);
         this.fever.won(pid, game, amount);
+        showChips(pid, amount, true);
       },
-      refund: (pid, amount) => this.credit(pid, amount),
+      refund: (pid, amount) => {
+        this.credit(pid, amount);
+        showChips(pid, amount, true);
+      },
       sendTo: (pid, msg) => this.sendTo(pid, msg),
       nameOf: (pid) => this.nameOf(pid),
       onlineIds: () => this.onlineIds(),

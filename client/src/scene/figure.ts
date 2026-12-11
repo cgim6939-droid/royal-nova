@@ -53,7 +53,7 @@ type JointName =
   | 'lShoulder' | 'lElbow' | 'lHand' | 'rShoulder' | 'rElbow' | 'rHand'
   | 'lHip' | 'lKnee' | 'lFoot' | 'rHip' | 'rKnee' | 'rFoot';
 
-export type Emote = 'celebrate' | 'clap' | 'sad' | 'shock' | 'cool' | 'wave';
+export type Emote = 'celebrate' | 'clap' | 'sad' | 'shock' | 'cool' | 'wave' | 'deal';
 
 export const EMOJI_EMOTE: Record<string, Emote> = {
   '🎉': 'celebrate', '🤑': 'celebrate', '🔥': 'celebrate', '👏': 'clap',
@@ -1153,6 +1153,16 @@ export class Figure {
           this.set('head', 0.25 * k, 0, 0);
           this.bodyLift += Math.abs(Math.sin(t * 9)) * 0.14 * k;
           break;
+        case 'deal': {
+          // 딜러: 테이블 위로 오른팔을 뻗어 카드를 놓거나 칩을 밀어 준다 (좌우로 두 번)
+          this.set('rShoulder', 0.95 * k, 0, -0.2 * k + Math.sin(t * 5.5) * 0.32 * k);
+          this.set('rElbow', 0.45 * k);
+          this.set('rHand', -0.35 * k, 0, 0);
+          // 뛸 때처럼 음수가 앞으로 숙이기, 머리도 음수가 내려다보기
+          this.set('spine', -0.1 * k);
+          this.set('head', -0.28 * k, 0, 0);
+          break;
+        }
         case 'clap': {
           const c = Math.sin(t * 20) * 0.22;
           this.set('lShoulder', 1.15 * k, 0, 0.42 * k + c);

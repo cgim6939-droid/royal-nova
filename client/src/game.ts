@@ -6,7 +6,7 @@ import { WinFx3D } from './scene/fx3d.ts';
 import { setLoading } from './ui/loading.ts';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { INTERACT_DISTANCE, TABLES, type GameId, type TableSpot, SALON } from '../../shared/world.ts';
+import { DEALER_GAMES, INTERACT_DISTANCE, TABLES, type GameId, type TableSpot, SALON } from '../../shared/world.ts';
 import type { ClientMsg, PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
 import { Net } from './net.ts';
 import { createWorld, isMobile } from './scene/world.ts';
@@ -36,6 +36,7 @@ import { Ghost } from './scene/ghost.ts';
 import { GoldRushView } from './scene/goldRush.ts';
 import { FeverView } from './scene/fever.ts';
 import { LottoUi } from './ui/lotto.ts';
+import { TableChips } from './scene/tableChips.ts';
 import { BarMenu } from './ui/bar.ts';
 import { barDistance, nearBar } from '../../shared/drinks.ts';
 import { Ambience } from './ui/ambience.ts';
@@ -166,7 +167,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
       const lines = tier >= 2 ? ['대박!!! 축하드립니다 💰', '오늘의 주인공이시네요! 👑', '엄청난데요?! 🔥'] : ['축하드립니다! 🎉', '나이스! 👏', '운이 좋으시네요 😎', '한 판 더 가시죠? 🍀'];
       world.dealerSay(atTable.game, lines[Math.floor(Math.random() * lines.length)], 'clap');
     }
-    if (tier >= 1) world.guests?.react(at.x, at.z, tier >= 2);
+    if (tier >= 1) world.cheer(at.x, at.z, tier >= 2);
   });
   const myLevel = () => profile.account?.progress.level ?? 1;
   // 테이블 이름표에 자물쇠: 레벨이 오르면 바로 풀린다
@@ -271,6 +272,16 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
   const gold = new GoldRushView(world.scene, welcome.you, (t, k) => hud.toast(t, k), (pos, lv) => winFx.burst(pos, lv), circuitMode);
   const fever = new FeverView(world.scene, (t, k) => hud.toast(t, k));
   const lotto = new LottoUi(net, (t, k) => hud.toast(t, k));
+  // 테이블 위 칩 더미와 딜러 손동작 (도박장만)
+  const tableChips = circuitMode ? null : new TableChips(world.scene, (id) => players.get(id)?.avatar.root.position ?? null, (g) => world.dealerAct(g));
+  /** 게임 진행(카드·결과)마다 딜러 손동작, 너무 잦지 않게 테이블마다 1.6초에 한 번 */
+  const lastDeal = new Map<GameId, number>();
+  const dealerMove = (g: GameId) => {
+    const now = performance.now();
+    if (now - (lastDeal.get(g) ?? 0) < 1600) return;
+    lastDeal.set(g, now);
+    world.dealerAct(g);
+  };
   profile.onJackpotWin((_n, amount, you) => you && celebrate(amount, 3));
   $('help').textContent = circuitMode
     ? 'W·S 가속/브레이크 · A·D 핸들 · Shift+핸들 드리프트 · ⚡패드 부스트 · C 타기/내리기 · 드래그 시점 · 휠 확대 · P 폰(차고) · H 도움말'
@@ -541,7 +552,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
           const amount = Number(m[2].replace(/,/g, ''));
           if (who) {
             winFx.burst(who.avatar.root.position.clone().setY(0.02), amount >= 50_000 ? 2 : 1);
-            world.guests?.react(who.avatar.root.position.x, who.avatar.root.position.z, amount >= 50_000);
+            world.cheer(who.avatar.root.position.x, who.avatar.root.position.z, amount >= 50_000);
           }
         }
       }
@@ -559,6 +570,11 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
         break;
       case 'game':
         games.get(msg.game)?.handle(msg.s, msg.e);
+        if (msg.e && DEALER_GAMES.includes(msg.game)) dealerMove(msg.game);
+        break;
+      case 'tchip':
+        if (msg.win) tableChips?.win(msg.id, msg.game, msg.amount);
+        else tableChips?.bet(msg.id, msg.game, msg.amount);
         break;
       default:
         sicbo.handle(msg);
@@ -841,6 +857,7 @@ export async function startGame(net: Net, welcome: Extract<ServerMsg, { t: 'welc
     gold.update(dt, me.avatar.root.position, rig.camera);
     fever.update(dt);
     lotto.update();
+    tableChips?.update(dt);
     if (police) {
       const it = race.itId;
       police.update(dt, it ? players.get(it)?.avatar.root ?? null : null, 1.9);

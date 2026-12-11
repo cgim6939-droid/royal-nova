@@ -245,6 +245,8 @@ export type ServerMsg =
   | { t: 'fever:bonus'; game: GameId; amount: number }
   /** 🎟️ 행운 추첨 상태 (사람마다 내 장수가 달라서 한 사람씩 보낸다) */
   | { t: 'lotto'; v: LottoView }
+  /** 테이블 위 칩: id 가 game 테이블에 amount 를 걸었다(bet) / 받았다(win) */
+  | { t: 'tchip'; id: string; game: GameId; amount: number; win: boolean }
   /** ids 가 음료 drink 를 ms 동안 손에 든다 */
   | { t: 'drink'; ids: string[]; drink: string; ms: number }
   /** 내 주문 결과 (comp: 콤프로 무료) */
